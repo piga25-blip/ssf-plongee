@@ -6,7 +6,8 @@ const nombreMinutes = (v) => { const n = Number(String(v ?? '').replace(',', '.'
 const etatEquipe = (q) => (q.sortie ? ['Plongée finie', 'ok'] : q.entree ? ['En plongée', 'eau'] : ['Préparée', '']);
 
 // ---------------------------------------------------------------- fiche SSF 087 (édition)
-const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
+const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipesPC = [] }) => {
+    const [saisieLibre, setSaisieLibre] = useState(false);
     const [q, setQ] = useState(() => ({
         numero: '', objectif: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [],
         ...(equipe || {}),
@@ -51,7 +52,16 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
             <p className="entete-fiche">Cavité : <strong>{etat.secours.nom}</strong>{etat.secours.commune ? ` (${etat.secours.commune})` : ''} · Date : {dateCourte(etat.secours.dateDebut)}
                 {equipe && <> · Début de plongée : <strong>{equipe.entree ? heureCourte(equipe.entree) : '—'}</strong> · Fin : <strong>{equipe.sortie ? heureCourte(equipe.sortie) : '—'}</strong></>}</p>
             <div className="ligne-champs">
-                <Champ label="N° d'équipe" aide="Le même que l'équipe dans l'application SSF (Équipe 2 → PL 2)."><span className="numero-pl"><span>PL</span><input inputMode="numeric" value={q.numero} disabled={verrouille || entree} onChange={e => setQ({ ...q, numero: e.target.value.replace(/\D/g, '') })} autoFocus={!equipe} /></span></Champ>
+                <Champ label="N° d'équipe" aide={equipesPC.length ? 'Choisissez l\'équipe du PC (application SSF) : Équipe 2 → PL 2.' : 'Le même que l\'équipe dans l\'application SSF (Équipe 2 → PL 2).'}><span className="numero-pl"><span>PL</span>
+                    {equipesPC.length > 0 && !saisieLibre
+                        ? <select aria-label="Équipe du PC" value={q.numero} disabled={verrouille || entree} onChange={e => (e.target.value === 'autre' ? setSaisieLibre(true) : setQ({ ...q, numero: e.target.value }))} autoFocus={!equipe}>
+                            <option value="">— équipe du PC —</option>
+                            {equipesPC.filter(t => t.active || String(t.numero) === String(q.numero)).map(t => <option key={t.id} value={String(t.numero)}>{t.numero} — {t.nom}{t.mission ? ` (${t.mission})` : ''}</option>)}
+                            {q.numero !== '' && !equipesPC.some(t => String(t.numero) === String(q.numero)) && <option value={String(q.numero)}>{q.numero} — pas au PC</option>}
+                            <option value="autre">Autre n°…</option>
+                        </select>
+                        : <input inputMode="numeric" value={q.numero} disabled={verrouille || entree} onChange={e => setQ({ ...q, numero: e.target.value.replace(/\D/g, '') })} autoFocus={!equipe} />}
+                </span></Champ>
                 <Champ label="Objectif"><input value={q.objectif} disabled={verrouille || sortie} onChange={e => setQ({ ...q, objectif: e.target.value })} placeholder="ex. : équiper le S2, relais de blocs" /></Champ>
             </div>
             <div className="ligne-champs">
@@ -134,7 +144,7 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
 };
 
 // ---------------------------------------------------------------- onglet
-const Equipes = ({ etat, agir, montrer, verrouille }) => {
+const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
     const maintenant = useMaintenant(15000);
     const [fiche, setFiche] = useState(null);     // { id } ou { nouvelle: true }
     const [entree, setEntree] = useState(null);   // { id, heure, sortieEstimee }
@@ -233,7 +243,7 @@ const Equipes = ({ etat, agir, montrer, verrouille }) => {
                 </div>
             )}
 
-            {fiche && <FicheEquipe key={fiche.id || 'nouvelle'} etat={etat} equipe={ficheOuverte} agir={agir} montrer={montrer} verrouille={verrouille} onFermer={() => setFiche(null)} />}
+            {fiche && <FicheEquipe key={fiche.id || 'nouvelle'} etat={etat} equipe={ficheOuverte} agir={agir} montrer={montrer} verrouille={verrouille} equipesPC={equipesPC} onFermer={() => setFiche(null)} />}
             {entree && qEntree && (
                 <Fenetre titre={`Équipe PL ${qEntree.numero} : début de plongée`} onFermer={() => setEntree(null)}
                     pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setEntree(null)}>Annuler</button>

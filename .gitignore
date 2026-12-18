@@ -3,3 +3,5 @@ dist/
 tests/sortie/
 *.tmp
 *.lnk
+essai-pc/
+*.cmd

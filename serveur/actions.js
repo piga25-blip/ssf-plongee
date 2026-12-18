@@ -375,7 +375,8 @@ const champsFabrication = (c, avant) => {
 const appliquer = (etatRecu, action, maintenant) => {
     const etat = completerEtat(etatRecu);
     if (!action || !action.type) throw refus('Action inconnue.');
-    if (etat.secours.cloture && action.type !== 'rouvrir') {
+    // Accusé de réception du PC : accepté même secours clôturé (lignes parties juste avant la clôture)
+    if (etat.secours.cloture && action.type !== 'rouvrir' && action.type !== 'mc-envoyee') {
         throw refus('Le secours est clôturé : rouvrez-le pour le modifier.');
     }
     switch (action.type) {
@@ -464,6 +465,17 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (!texte) throw refus('Le texte de la ligne est vide.');
             const categorie = CATEGORIES.includes(action.categorie) ? action.categorie : 'Divers';
             return ecrireMC(etat, heureValide(action.heure, maintenant), categorie, texte, texteNet(action.auteur) || undefined);
+        }
+
+        // Lot 5 : le PC a reçu la ligne (texte = texte envoyé). recuParLePC : les corrections suivantes
+        // partiront comme des corrections de la ligne reçue. Si la ligne a été corrigée pendant
+        // l'envoi, elle reste « à envoyer » (le texte corrigé repartira).
+        case 'mc-envoyee': {
+            const ligne = etat.mainCourante.lignes.find(l => l.numero === action.numero);
+            if (!ligne) throw refus('Ligne introuvable.');
+            const recue = { ...ligne, recuParLePC: true, envoi: ligne.texte === action.texte && ligne.envoi === 'a-envoyer' ? 'envoyee' : ligne.envoi };
+            if (recue.envoi === 'envoyee') recue.envoyeeLe = maintenant;
+            return { ...etat, mainCourante: { ...etat.mainCourante, lignes: etat.mainCourante.lignes.map(l => (l.numero === ligne.numero ? recue : l)) } };
         }
 
         case 'mc-corriger': {

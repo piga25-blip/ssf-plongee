@@ -2,7 +2,7 @@
 
 Programme séparé de l'Application SSF, pour le gestionnaire plongée : préparation et contrôle des plongeurs,
 des gaz et des charges, d'après les imprimés SSF 079, 086, 087, 088, 090 et 092.
-L'Application SSF n'est pas modifiée : SSF Plongée s'y connectera comme un poste (lot 5).
+SSF Plongée se connecte à l'Application SSF du PC comme un poste du réseau (adresse + code de session) : voir « Liaison avec le PC » ci-dessous. Côté Application SSF, il faut la catégorie « 🤿 Plongée » et le refus des lignes déjà reçues (version 14.3.1).
 
 Plan validé par l'utilisateur et le TRSP (feu vert le 18/12/2026) : https://claude.ai/artifact/KZLZdvbbZC1fUXMkamNDGS
 Choix du 18/12/2026 : PC portable d'abord (consultation sur tablette plus tard, d'où le serveur intégré) ;
@@ -16,7 +16,7 @@ fichier permanent des plongeurs gardé d'un secours à l'autre.
 | 2 | Bouteilles et gaz (SSF 090) : registre des blocs, analyses, fiche de fabrication avec calcul d'aide, bloc utilisable seulement s'il est prêt | fait |
 | 3 | Charges (SSF 086) : n°, description, destination, action, entrée, sur objectif, sortie ; blocs prêts seulement, bloqués jusqu'à la sortie | fait |
 | 4 | Équipes (SSF 087) : composition, chef d'équipe, bouteilles et kits, contrôle du matériel, entrée, sortie estimée et alerte de retard, sortie (intervalle de surface) | fait |
-| 5 | Liaison avec le PC (lignes [Plongée], fichier PLG) | à faire |
+| 5 | Liaison avec le PC (lignes Plongée, équipes du PC) | fait |
 | 6 | Matériel commun (SSF 088), caissons (SSF 079) | à faire |
 | 7 | Essais avec l'Application SSF, installateur, mise à jour, notice, films | à faire |
 
@@ -37,3 +37,14 @@ Aucun calcul de décompression.
 - `npm start` : lancer le programme.
 - `npm test` : essais (règles, stockage, serveur, puis le vrai programme piloté à l'écran ; captures dans `tests/sortie/`).
 - `npm run build` : installateur Windows (publication et mise à jour automatique : lot 7).
+
+## Liaison avec le PC (lot 5)
+
+- Bouton « 📡 PC » en haut d'un secours : adresse du PC (affichée dans « 🌐 Mode réseau » de l'Application SSF, ex. 192.168.1.20:8080) et code de session à 6 chiffres. Au PC, le poste « SSF Plongée » doit être en **Saisie**.
+- Partent automatiquement, une à une et dans l'ordre : les lignes Équipes, Gaz, Charges et Incident. Au PC : catégorie « 🤿 Plongée », secrétaire « SSF Plongée », texte « PLG-007 (16:06) · … », Incident = message important, ni équipe ni point phone (rien dans la progression des équipes).
+- Identifiant fixe `plongee-<secours>-<PLG-nnn>` : une ligne reçue deux fois n'est gardée qu'une fois ; une correction corrige la ligne reçue (MC/MODIFIER, ancien texte gardé).
+- Hors de portée : les lignes attendent (« n lignes en attente ») et partent au retour du PC.
+- Les équipes du PC sont reçues : le n° d'équipe PL de la fiche 087 se choisit dans leur liste.
+- Code : `serveur/liaison.js` (réglages dans `liaison.json` du dossier des données), écran `src/Liaison.jsx`.
+- Essais : `tests/verif-liaison.js` et `tests/verif-liaison-ecran.js` font tourner le vrai serveur de l'Application SSF (dossier voisin `..\SSF`, ou `SSF_APPLI`).
+- Essai à la main sur un seul ordinateur : `Essai liaison - Application SSF.cmd` lance l'Application SSF du dossier E:\Projets\SSF avec ses propres données (`essai-pc`), à côté de la version installée.

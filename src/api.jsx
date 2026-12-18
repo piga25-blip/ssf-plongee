@@ -28,5 +28,9 @@ const api = {
     sauvegardes: (id) => appel('GET', `secours/${encodeURIComponent(id)}/sauvegardes`),
     restaurer: (id, nom) => appel('POST', `secours/${encodeURIComponent(id)}/restaurer`, { nom }),
     importer: (contenu) => appel('POST', 'secours/importer', contenu),
+    liaison: () => appel('GET', 'liaison'),
+    connecterLiaison: (reglages) => appel('POST', 'liaison', reglages),
+    arreterLiaison: () => appel('POST', 'liaison/arreter', {}),
+    reessayerLiaison: () => appel('POST', 'liaison/reessayer', {}),
     adresseExport: (id) => `/api/secours/${encodeURIComponent(id)}/export`,
 };

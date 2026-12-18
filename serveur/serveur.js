@@ -17,12 +17,16 @@
 // POST   /api/secours/:id/restaurer        { nom }
 // GET    /api/secours/:id/export           fichier d'export complet (à garder ou à reprendre sur un autre poste)
 // POST   /api/secours/importer             contenu d'un fichier d'export → secours ajouté
+// GET    /api/liaison                      liaison avec le PC (lot 5) : état, lignes en attente, équipes du PC
+// POST   /api/liaison                      { adresse, code, secoursId } → connexion au PC
+// POST   /api/liaison/arreter | /api/liaison/reessayer
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { creerStockage } = require('./stockage');
 const { etatInitial, appliquer, identifiantSecours, refus } = require('./actions');
+const { creerLiaison } = require('./liaison');
 
 const FORMAT_EXPORT = 'ssf-plongee-secours';
 const TYPES = {
@@ -52,7 +56,7 @@ const envoyerJSON = (res, code, objet, entetes = {}) => {
     res.end(JSON.stringify(objet));
 };
 
-const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'), hote = '127.0.0.1', port = 0, version = '0.0.0', horloge = () => new Date().toISOString() }) => {
+const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'), hote = '127.0.0.1', port = 0, version = '0.0.0', horloge = () => new Date().toISOString(), delaiReconnexionMs }) => {
     const stockage = creerStockage(racine);
     const modifies = new Set(); // secours modifiés depuis leur dernière sauvegarde automatique
 
@@ -61,12 +65,27 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
         stockage.ecrireSecours(id, etat);
         modifies.add(id);
     };
+    // Action appliquée et enregistrée (écrans et liaison avec le PC)
+    const appliquerAction = (id, action) => {
+        const avant = stockage.lireSecours(id);
+        const apres = appliquer(avant, action, horloge());
+        if (apres !== avant) enregistrer(id, apres, action);
+        return apres;
+    };
+    const liaison = creerLiaison({ racine, lireSecours: (id) => stockage.lireSecours(id), appliquerAction, delaiReconnexionMs, journal: (t) => console.error('[liaison]', t) });
 
     const api = async (req, res, morceaux) => {
         const [ressource, id, sous] = morceaux;
         const m = req.method;
 
         if (ressource === 'etat' && m === 'GET') return envoyerJSON(res, 200, { version, donnees: racine });
+
+        if (ressource === 'liaison') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, liaison.etat());
+            if (m === 'POST' && !id) { liaison.demarrer(await lireCorps(req)); return envoyerJSON(res, 200, liaison.etat()); }
+            if (m === 'POST' && id === 'arreter') { liaison.arreter(); return envoyerJSON(res, 200, liaison.etat()); }
+            if (m === 'POST' && id === 'reessayer') { liaison.reessayer(); return envoyerJSON(res, 200, liaison.etat()); }
+        }
 
         if (ressource === 'plongeurs') {
             if (m === 'GET' && !id) return envoyerJSON(res, 200, stockage.lireFichier());
@@ -100,10 +119,8 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
             }
             if (id && !sous && m === 'GET') return envoyerJSON(res, 200, stockage.lireSecours(id));
             if (id && sous === 'action' && m === 'POST') {
-                const action = await lireCorps(req);
-                const avant = stockage.lireSecours(id);
-                const apres = appliquer(avant, action, horloge());
-                if (apres !== avant) enregistrer(id, apres, action);
+                const apres = appliquerAction(id, await lireCorps(req));
+                liaison.signaler(id);
                 return envoyerJSON(res, 200, apres);
             }
             if (id && sous === 'sauvegarder' && m === 'POST') {
@@ -172,8 +189,10 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
                 url: `http://${hote}:${adresse.port}/`,
                 port: adresse.port,
                 stockage,
+                liaison,
                 fermer: () => new Promise(f => {
                     clearInterval(minuterie);
+                    liaison.fermer();
                     for (const id of modifies) { try { stockage.sauvegarder(id); } catch (e) { /* rien */ } }
                     serveur.close(() => f());
                     serveur.closeAllConnections && serveur.closeAllConnections();

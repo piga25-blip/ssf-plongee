@@ -154,6 +154,10 @@ const api = {
     nom
   }),
   importer: contenu => appel('POST', 'secours/importer', contenu),
+  liaison: () => appel('GET', 'liaison'),
+  connecterLiaison: reglages => appel('POST', 'liaison', reglages),
+  arreterLiaison: () => appel('POST', 'liaison/arreter', {}),
+  reessayerLiaison: () => appel('POST', 'liaison/reessayer', {}),
   adresseExport: id => `/api/secours/${encodeURIComponent(id)}/export`
 };
 // ---- composants.jsx
@@ -2383,8 +2387,10 @@ const FicheEquipe = ({
   agir,
   montrer,
   onFermer,
-  verrouille
+  verrouille,
+  equipesPC = []
 }) => {
+  const [saisieLibre, setSaisieLibre] = useState(false);
   const [q, setQ] = useState(() => ({
     numero: '',
     objectif: '',
@@ -2497,10 +2503,28 @@ const FicheEquipe = ({
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
     label: "N\xB0 d'\xE9quipe",
-    aide: "Le m\xEAme que l'\xE9quipe dans l'application SSF (\xC9quipe 2 \u2192 PL 2)."
+    aide: equipesPC.length ? 'Choisissez l\'équipe du PC (application SSF) : Équipe 2 → PL 2.' : 'Le même que l\'équipe dans l\'application SSF (Équipe 2 → PL 2).'
   }, /*#__PURE__*/React.createElement("span", {
     className: "numero-pl"
-  }, /*#__PURE__*/React.createElement("span", null, "PL"), /*#__PURE__*/React.createElement("input", {
+  }, /*#__PURE__*/React.createElement("span", null, "PL"), equipesPC.length > 0 && !saisieLibre ? /*#__PURE__*/React.createElement("select", {
+    "aria-label": "\xC9quipe du PC",
+    value: q.numero,
+    disabled: verrouille || entree,
+    onChange: e => e.target.value === 'autre' ? setSaisieLibre(true) : setQ({
+      ...q,
+      numero: e.target.value
+    }),
+    autoFocus: !equipe
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u2014 \xE9quipe du PC \u2014"), equipesPC.filter(t => t.active || String(t.numero) === String(q.numero)).map(t => /*#__PURE__*/React.createElement("option", {
+    key: t.id,
+    value: String(t.numero)
+  }, t.numero, " \u2014 ", t.nom, t.mission ? ` (${t.mission})` : '')), q.numero !== '' && !equipesPC.some(t => String(t.numero) === String(q.numero)) && /*#__PURE__*/React.createElement("option", {
+    value: String(q.numero)
+  }, q.numero, " \u2014 pas au PC"), /*#__PURE__*/React.createElement("option", {
+    value: "autre"
+  }, "Autre n\xB0\u2026")) : /*#__PURE__*/React.createElement("input", {
     inputMode: "numeric",
     value: q.numero,
     disabled: verrouille || entree,
@@ -2737,7 +2761,8 @@ const Equipes = ({
   etat,
   agir,
   montrer,
-  verrouille
+  verrouille,
+  equipesPC = []
 }) => {
   const maintenant = useMaintenant(15000);
   const [fiche, setFiche] = useState(null); // { id } ou { nouvelle: true }
@@ -2902,6 +2927,7 @@ const Equipes = ({
     agir: agir,
     montrer: montrer,
     verrouille: verrouille,
+    equipesPC: equipesPC,
     onFermer: () => setFiche(null)
   }), entree && qEntree && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Équipe PL ${qEntree.numero} : début de plongée`,
@@ -2981,6 +3007,124 @@ const Equipes = ({
     className: "aide"
   }, "L'intervalle de surface de chaque plongeur de l'\xE9quipe d\xE9marre \xE0 cette heure.")));
 };
+// ---- Liaison.jsx
+// Liaison avec le PC (lot 5) : bouton d'état dans l'en-tête du secours et fenêtre de réglage.
+// Les lignes Équipes, Gaz, Charges et Incident partent seules vers la main courante du PC
+// (catégorie « 🤿 Plongée ») ; la liste des équipes du PC sert au n° d'équipe PL.
+
+// État de la liaison, relu toutes les 3 secondes
+const useLiaison = () => {
+  const [liaison, setLiaison] = useState(null);
+  useEffect(() => {
+    let fini = false;
+    const lire = () => api.liaison().then(l => {
+      if (!fini) setLiaison(l);
+    }).catch(() => {});
+    lire();
+    const t = setInterval(lire, 3000);
+    return () => {
+      fini = true;
+      clearInterval(t);
+    };
+  }, []);
+  return [liaison, setLiaison];
+};
+
+// Résumé de l'état pour le secours affiché : [texte, type de badge]
+const resumeLiaison = (l, secoursId) => {
+  if (!l || !l.actif) return ['PC : pas de liaison', ''];
+  if (l.secoursId !== secoursId) return ['PC : liaison sur un autre secours', ''];
+  const attente = l.enAttente ? ` · ${l.enAttente} ligne${l.enAttente > 1 ? 's' : ''} en attente` : '';
+  if (l.statut === 'connectee' && l.role !== 'saisie') return ['PC : connecté en consultation' + attente, 'attente'];
+  if (l.statut === 'connectee') return [(l.refus.length ? 'PC : ligne refusée' : 'PC : connecté') + attente, l.refus.length ? 'alerte' : 'ok'];
+  if (l.statut === 'code') return ['PC : code de session refusé', 'alerte'];
+  if (l.statut === 'connexion') return ['PC : connexion…' + attente, 'attente'];
+  return ['PC : hors de portée' + attente, 'alerte'];
+};
+const FenetreLiaison = ({
+  liaison,
+  secoursId,
+  nomSecours,
+  onFermer,
+  onChange,
+  montrer
+}) => {
+  const [adresse, setAdresse] = useState(liaison && liaison.adresse || '');
+  const [code, setCode] = useState(liaison && liaison.code || '');
+  const l = liaison || {};
+  const autreSecours = l.actif && l.secoursId && l.secoursId !== secoursId;
+  const ici = l.actif && l.secoursId === secoursId;
+  const executer = (promesse, message) => promesse.then(r => {
+    onChange(r);
+    if (message) montrer(message);
+  }).catch(e => montrer(e.message, 'erreur'));
+  const connecter = () => executer(api.connecterLiaison({
+    adresse,
+    code,
+    secoursId
+  }), 'Liaison avec le PC lancée');
+  const [resume, type] = resumeLiaison(l, secoursId);
+  return /*#__PURE__*/React.createElement(Fenetre, {
+    titre: "Liaison avec le PC (application SSF)",
+    onFermer: onFermer,
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, ici && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => executer(api.arreterLiaison(), 'Liaison arrêtée')
+    }, "Arr\xEAter la liaison"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: onFermer
+    }, "Fermer"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: connecter
+    }, ici ? 'Se reconnecter' : 'Se connecter au PC'))
+  }, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement(Badge, {
+    type: type
+  }, resume), ici && l.statut === 'connectee' && l.secoursPC && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 secours ouvert au PC : ", /*#__PURE__*/React.createElement("strong", null, l.secoursPC))), ici && l.statut === 'connectee' && l.role !== 'saisie' && /*#__PURE__*/React.createElement("p", {
+    className: "avertissement"
+  }, "Au PC, ouvrez \xAB \uD83C\uDF10 Mode r\xE9seau \xBB et mettez le poste \xAB SSF Plong\xE9e \xBB en ", /*#__PURE__*/React.createElement("strong", null, "Saisie"), " : les lignes partiront aussit\xF4t."), ici && l.statut === 'code' && /*#__PURE__*/React.createElement("p", {
+    className: "avertissement"
+  }, l.erreur || 'Code incorrect.', " Le code a peut-\xEAtre chang\xE9 au PC (nouveau dossier) : saisissez le nouveau."), ici && l.refus.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "avertissement"
+  }, l.refus.map(r => /*#__PURE__*/React.createElement("div", {
+    key: r.numero
+  }, r.numero, " refus\xE9e par le PC : ", r.raison)), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => executer(api.reessayerLiaison())
+  }, "R\xE9essayer")), autreSecours && /*#__PURE__*/React.createElement("p", {
+    className: "avertissement"
+  }, "La liaison sert un autre secours de ce poste. \xAB Se connecter \xBB la reporte sur ", /*#__PURE__*/React.createElement("strong", null, nomSecours), "."), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Adresse du PC",
+    aide: "Affich\xE9e au PC dans \xAB \uD83C\uDF10 Mode r\xE9seau \xBB (ex. : 192.168.1.20:8080). Sur le m\xEAme ordinateur : localhost:8080."
+  }, /*#__PURE__*/React.createElement("input", {
+    value: adresse,
+    onChange: e => setAdresse(e.target.value),
+    placeholder: "192.168.1.20:8080",
+    autoFocus: true
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Code de session",
+    aide: "Les 6 chiffres affich\xE9s au PC, sous l'adresse."
+  }, /*#__PURE__*/React.createElement("input", {
+    value: code,
+    inputMode: "numeric",
+    maxLength: 6,
+    onChange: e => setCode(e.target.value.replace(/\D/g, '')),
+    placeholder: "123456"
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Partent vers la main courante du PC, cat\xE9gorie \xAB \uD83E\uDD3F Plong\xE9e \xBB : les lignes \xC9quipes, Gaz, Charges et Incident (les incidents comme messages importants). Les corrections suivent. Hors de port\xE9e, les lignes attendent et partent au retour du PC. L'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC."), ici && l.statut === 'connectee' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "\xC9quipes du PC"), l.equipesPC.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucune \xE9quipe au PC pour l'instant.") : /*#__PURE__*/React.createElement("ul", {
+    className: "equipes-pc"
+  }, l.equipesPC.map(t => /*#__PURE__*/React.createElement("li", {
+    key: t.id
+  }, /*#__PURE__*/React.createElement("strong", null, t.nom), " \u2014 ", t.mission || 'sans mission', !t.active && ' (dissoute)')))));
+};
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
 const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes plongée'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
@@ -2994,6 +3138,13 @@ const Secours = ({
   const [infos, setInfos] = useState(null); // édition de l'en-tête
   const [sauvegardes, setSauvegardes] = useState(null);
   const maintenant = useMaintenant(15000);
+  const [liaison, setLiaison] = useLiaison();
+  const [fenetreLiaison, setFenetreLiaison] = useState(false);
+  // Lignes parties au PC (ou en attente) : le serveur a changé leur état, on relit le secours
+  const repere = liaison && liaison.secoursId === id ? `${liaison.enAttente}/${liaison.recues}/${liaison.statut}` : '';
+  useEffect(() => {
+    if (repere) api.secours(id).then(setEtat).catch(() => {});
+  }, [repere, id]);
   useEffect(() => {
     api.secours(id).then(setEtat).catch(e => {
       montrer(e.message, 'erreur');
@@ -3065,6 +3216,13 @@ const Secours = ({
     className: "boutons non-imprime"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
+    className: "btn liaison",
+    onClick: () => setFenetreLiaison(true),
+    title: "Liaison avec le PC (application SSF)"
+  }, "\uD83D\uDCE1 ", /*#__PURE__*/React.createElement(Badge, {
+    type: resumeLiaison(liaison, id)[1]
+  }, resumeLiaison(liaison, id)[0])), /*#__PURE__*/React.createElement("button", {
+    type: "button",
     className: "btn",
     onClick: onRetour
   }, "\u2190 Accueil"), /*#__PURE__*/React.createElement("button", {
@@ -3126,7 +3284,15 @@ const Secours = ({
     etat: etat,
     agir: agir,
     montrer: montrer,
-    verrouille: verrouille
+    verrouille: verrouille,
+    equipesPC: liaison && liaison.actif && liaison.secoursId === id ? liaison.equipesPC : []
+  }), fenetreLiaison && /*#__PURE__*/React.createElement(FenetreLiaison, {
+    liaison: liaison,
+    secoursId: id,
+    nomSecours: s.nom,
+    montrer: montrer,
+    onChange: setLiaison,
+    onFermer: () => setFenetreLiaison(false)
   }), onglet === 'charges' && /*#__PURE__*/React.createElement(Charges, {
     etat: etat,
     agir: agir,

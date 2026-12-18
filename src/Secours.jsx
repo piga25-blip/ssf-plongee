@@ -13,6 +13,11 @@ const Secours = ({ id, onRetour, montrer }) => {
     const [infos, setInfos] = useState(null);           // édition de l'en-tête
     const [sauvegardes, setSauvegardes] = useState(null);
     const maintenant = useMaintenant(15000);
+    const [liaison, setLiaison] = useLiaison();
+    const [fenetreLiaison, setFenetreLiaison] = useState(false);
+    // Lignes parties au PC (ou en attente) : le serveur a changé leur état, on relit le secours
+    const repere = liaison && liaison.secoursId === id ? `${liaison.enAttente}/${liaison.recues}/${liaison.statut}` : '';
+    useEffect(() => { if (repere) api.secours(id).then(setEtat).catch(() => {}); }, [repere, id]);
 
     useEffect(() => { api.secours(id).then(setEtat).catch(e => { montrer(e.message, 'erreur'); onRetour(); }); }, [id, montrer, onRetour]);
 
@@ -51,6 +56,7 @@ const Secours = ({ id, onRetour, montrer }) => {
                     {verrouille && <p><Badge type="clos">🔒 Clôturé le {dateCourte(s.cloture.le)} à {heureCourte(s.cloture.le)} par {s.cloture.par}</Badge></p>}
                 </div>
                 <div className="boutons non-imprime">
+                    <button type="button" className="btn liaison" onClick={() => setFenetreLiaison(true)} title="Liaison avec le PC (application SSF)">📡 <Badge type={resumeLiaison(liaison, id)[1]}>{resumeLiaison(liaison, id)[0]}</Badge></button>
                     <button type="button" className="btn" onClick={onRetour}>← Accueil</button>
                     <button type="button" className="btn" onClick={sauvegarder}>💾 Sauvegarder</button>
                     <button type="button" className="btn" onClick={ouvrirSauvegardes}>Sauvegardes</button>
@@ -73,7 +79,8 @@ const Secours = ({ id, onRetour, montrer }) => {
             </div>
             {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'gaz' && <Gaz etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
-            {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} equipesPC={liaison && liaison.actif && liaison.secoursId === id ? liaison.equipesPC : []} />}
+            {fenetreLiaison && <FenetreLiaison liaison={liaison} secoursId={id} nomSecours={s.nom} montrer={montrer} onChange={setLiaison} onFermer={() => setFenetreLiaison(false)} />}
             {onglet === 'charges' && <Charges etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'mc' && <MainCourante etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
 
