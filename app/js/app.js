@@ -994,11 +994,11 @@ const ETATS_BLOC = {
   'a-analyser': ['À analyser', 'attente'],
   'en-fabrication': ['En fabrication', 'attente'],
   pret: ['Prêt', 'ok'],
-  retire: ['Retiré', 'clos']
+  retire: ['Hors service', 'clos']
 };
 const ETAPES_090 = [['remplissageO2', 'Remplissage O2', 'apresO2'], ['verifO2', 'Vérification O2'], ['remplissageHe', 'Remplissage He', 'apresHe'], ['verifO2He', 'Vérification O2 + He'], ['remplissageAir', 'Remplissage air', 'apresAir'], ['verifFinale', 'Vérification O2 + He + air']];
 const melangeDuBloc = b => b.o2 == null ? '—' : `${Melange.nomMelange(b.o2, b.he)}`;
-const teneursDuBloc = b => b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`;
+const teneursDuBloc = b => b.gonflageAir ? 'compresseur' : b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`;
 
 // Nom du propriétaire : celui du plongeur à jour s'il est relié à un participant
 const proprietaireDe = (etat, b) => {
@@ -1043,6 +1043,7 @@ const ChoixProprietaire = ({
 // Ajout de plusieurs blocs d'un même propriétaire, une ligne par bloc
 const LIGNE_BLOC = () => ({
   numero: '',
+  contenu: 'air',
   volume: '',
   pressionService: '',
   pression: '',
@@ -1067,7 +1068,7 @@ const AjoutBlocs = ({
       [cle]: v
     } : x);
     // une ligne vide est toujours proposée à la fin
-    if (i === l.length - 1 && v) l.push(LIGNE_BLOC());
+    if (i === l.length - 1 && v && cle !== 'contenu') l.push(LIGNE_BLOC());
     setLignes(l);
   };
   const nbRemplies = lignes.filter(l => l.numero.trim()).length;
@@ -1101,14 +1102,22 @@ const AjoutBlocs = ({
     onChange: setProprio
   }), /*#__PURE__*/React.createElement("table", {
     className: "tableau saisie-blocs"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "N\xB0 du bloc"), /*#__PURE__*/React.createElement("th", null, "Volume (L)"), /*#__PURE__*/React.createElement("th", null, "Pression de service (b)"), /*#__PURE__*/React.createElement("th", null, "Pression actuelle (b)"), /*#__PURE__*/React.createElement("th", null, "Remarques"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, lignes.map((l, i) => /*#__PURE__*/React.createElement("tr", {
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "N\xB0 du bloc"), /*#__PURE__*/React.createElement("th", null, "Contenu"), /*#__PURE__*/React.createElement("th", null, "Volume (L)"), /*#__PURE__*/React.createElement("th", null, "Pression de service (b)"), /*#__PURE__*/React.createElement("th", null, "Pression actuelle (b)"), /*#__PURE__*/React.createElement("th", null, "Remarques"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, lignes.map((l, i) => /*#__PURE__*/React.createElement("tr", {
     key: i
   }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
     "aria-label": `N° du bloc, ligne ${i + 1}`,
     value: l.numero,
     onChange: e => changer(i, 'numero', e.target.value),
     autoFocus: i === 0
-  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("select", {
+    "aria-label": `Contenu, ligne ${i + 1}`,
+    value: l.contenu,
+    onChange: e => changer(i, 'contenu', e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "air"
+  }, "Air (compresseur)"), /*#__PURE__*/React.createElement("option", {
+    value: "melange"
+  }, "M\xE9lange : \xE0 analyser"))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
     "aria-label": `Volume, ligne ${i + 1}`,
     inputMode: "decimal",
     value: l.volume,
@@ -1134,7 +1143,7 @@ const AjoutBlocs = ({
     onClick: () => setLignes(lignes.filter((_, j) => j !== i))
   }, "\u2715")))))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Une nouvelle ligne appara\xEEt d\xE8s que la derni\xE8re est commenc\xE9e ; les lignes vides sont ignor\xE9es. Les blocs ajout\xE9s sont \xAB \xE0 analyser \xBB."));
+  }, "Une nouvelle ligne appara\xEEt d\xE8s que la derni\xE8re est commenc\xE9e ; les lignes vides sont ignor\xE9es. \xAB Air (compresseur) \xBB : le bloc est pr\xEAt tout de suite. \xAB M\xE9lange \xBB : il reste \xAB \xE0 analyser \xBB ; pour fabriquer un m\xE9lange, utilisez ensuite \xAB Fabriquer \xBB (fiche SSF 090)."));
 };
 
 // --------------------------------------------------------------- fiche SSF 090
@@ -1475,6 +1484,7 @@ const Gaz = ({
   const [edition, setEdition] = useState(null); // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
   const [ajout, setAjout] = useState(false);
   const [analyse, setAnalyse] = useState(null); // { id, o2, he, pression, par }
+  const [gonflage, setGonflage] = useState(null); // { id, pression } : regonflé à l'air
   const [fiche, setFiche] = useState(null); // id de fabrication
   const [voirRetires, setVoirRetires] = useState(false);
   const blocs = etat.blocs || [];
@@ -1523,8 +1533,23 @@ const Gaz = ({
       blocId: b.id
     }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
   };
+  const supprimer = b => {
+    if (!window.confirm(`Supprimer le bloc ${b.numero} du registre ?\n(seulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service »)`)) return;
+    agir({
+      type: 'bloc-supprimer',
+      id: b.id
+    }).then(() => montrer(`Bloc ${b.numero} supprimé`)).catch(e => montrer(e.message, 'erreur'));
+  };
+  const gonfler = () => agir({
+    type: 'bloc-gonfler-air',
+    id: gonflage.id,
+    pression: gonflage.pression
+  }).then(() => {
+    montrer('Bloc gonflé à l\'air : prêt');
+    setGonflage(null);
+  }).catch(e => montrer(e.message, 'erreur'));
   const retirer = b => {
-    const motif = window.prompt(`Pourquoi retirer le bloc ${b.numero} ?`);
+    const motif = window.prompt(`Pourquoi mettre le bloc ${b.numero} hors service ? (fuite, épreuve dépassée…)`);
     if (motif == null) return;
     agir({
       type: 'bloc-retirer',
@@ -1539,7 +1564,7 @@ const Gaz = ({
     type: "button",
     className: "lien",
     onClick: () => setVoirRetires(!voirRetires)
-  }, voirRetires ? 'cacher' : 'voir', " les ", compte('retire'), " retir\xE9s"))), /*#__PURE__*/React.createElement("span", {
+  }, voirRetires ? 'cacher' : 'voir', " les ", compte('retire'), " hors service"))), /*#__PURE__*/React.createElement("span", {
     className: "espace"
   }), !verrouille && /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -1549,7 +1574,7 @@ const Gaz = ({
     className: "vide"
   }, "Aucun bloc dans le registre. Ajoutez les bouteilles arriv\xE9es sur le secours.") : /*#__PURE__*/React.createElement("table", {
     className: "tableau blocs"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Propri\xE9taire"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange"), /*#__PURE__*/React.createElement("th", null, "Pression"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null, "Derni\xE8re analyse"), /*#__PURE__*/React.createElement("th", {
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Propri\xE9taire"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange"), /*#__PURE__*/React.createElement("th", null, "Pression"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null, "Gonflage ou analyse"), /*#__PURE__*/React.createElement("th", {
     className: "non-imprime"
   }))), /*#__PURE__*/React.createElement("tbody", null, visibles.map(b => {
     const [libelle, type] = ETATS_BLOC[b.etat];
@@ -1564,11 +1589,21 @@ const Gaz = ({
       type: type
     }, libelle), b.motifRetrait && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
+    }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.gonflageAir ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.gonflageAir.heure, maintenant), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, "par ", b.derniereAnalyse.par)) : '—'), /*#__PURE__*/React.createElement("td", {
+    }, "air, compresseur")) : b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, "analyse par ", b.derniereAnalyse.par)) : '—'), /*#__PURE__*/React.createElement("td", {
       className: "actions-ligne non-imprime"
     }, !verrouille && b.etat !== 'retire' && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      title: "Gonfl\xE9 (ou regonfl\xE9) \xE0 l'air au compresseur",
+      onClick: () => setGonflage({
+        id: b.id,
+        pression: b.pression ?? ''
+      })
+    }, "Air"), b.etat === 'a-analyser' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
       onClick: () => setAnalyse({
@@ -1598,19 +1633,25 @@ const Gaz = ({
     }, "Modifier"), b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn discret petit",
-      title: "Retirer ce bloc (d\xE9faut, \xE9preuve\u2026)",
+      title: "Bloc d\xE9fectueux, \xE9preuve d\xE9pass\xE9e\u2026 (not\xE9 dans la main courante)",
       onClick: () => retirer(b)
-    }, "Retirer")), !verrouille && b.etat === 'retire' && /*#__PURE__*/React.createElement("button", {
+    }, "Hors service")), !verrouille && b.etat === 'retire' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
       onClick: () => agir({
         type: 'bloc-remettre',
         id: b.id
       }).catch(e => montrer(e.message, 'erreur'))
-    }, "Remettre en service")));
+    }, "Remettre en service"), !verrouille && b.etat !== 'en-fabrication' && !fabrications.some(f => f.blocId === b.id) && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      title: "Supprimer (saisi par erreur)",
+      "aria-label": `Supprimer le bloc ${b.numero}`,
+      onClick: () => supprimer(b)
+    }, "\u2715")));
   }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Seul un bloc \xAB pr\xEAt \xBB (analyse valid\xE9e) pourra \xEAtre donn\xE9 \xE0 un plongeur ou mis dans une charge. Aucun calcul de d\xE9compression n'est fait."), fabrications.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Fiches de fabrication (SSF 090)"), /*#__PURE__*/React.createElement("table", {
+  }, "Air du compresseur : bouton \xAB Air \xBB. M\xE9lange : \xAB Fabriquer \xBB (fiche SSF 090). Seul un bloc \xAB pr\xEAt \xBB pourra \xEAtre donn\xE9 \xE0 un plongeur ou mis dans une charge. Aucun calcul de d\xE9compression n'est fait."), fabrications.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Fiches de fabrication (SSF 090)"), /*#__PURE__*/React.createElement("table", {
     className: "tableau"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Fiche"), /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Utilisateur"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange \xE0 obtenir"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, fabrications.slice().reverse().map(f => /*#__PURE__*/React.createElement("tr", {
     key: f.id
@@ -1692,7 +1733,33 @@ const Gaz = ({
       ...edition,
       notes: e.target.value
     })
-  }))), ajout && /*#__PURE__*/React.createElement(AjoutBlocs, {
+  }))), gonflage && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Bloc ${blocDe(gonflage.id).numero} gonflé à l'air`,
+    onFermer: () => setGonflage(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setGonflage(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: gonfler
+    }, "Enregistrer : bloc pr\xEAt"))
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression apr\xE8s gonflage (b)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: gonflage.pression,
+    onChange: e => setGonflage({
+      ...gonflage,
+      pression: e.target.value
+    }),
+    autoFocus: true
+  })), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Air au compresseur : le bloc devient \xAB pr\xEAt \xBB sans analyse. Une ligne Gaz est ajout\xE9e \xE0 la main courante.")), ajout && /*#__PURE__*/React.createElement(AjoutBlocs, {
     etat: etat,
     agir: agir,
     montrer: montrer,

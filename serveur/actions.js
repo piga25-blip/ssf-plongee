@@ -128,7 +128,7 @@ const trouverParticipant = (etat, id) => {
 const remplacerParticipant = (etat, p) => ({ ...etat, participants: etat.participants.map(x => (x.id === p.id ? p : x)) });
 
 // ---------------------------------------------------------------- bouteilles et gaz (SSF 090)
-const ETATS_BLOC = { 'a-analyser': 'à analyser', 'en-fabrication': 'en fabrication', pret: 'prêt', retire: 'retiré' };
+const ETATS_BLOC = { 'a-analyser': 'à analyser', 'en-fabrication': 'en fabrication', pret: 'prêt', retire: 'hors service' };
 const ETAPES_090 = [
     ['remplissageO2', 'Remplissage O2'], ['verifO2', 'Vérification O2'],
     ['remplissageHe', 'Remplissage He'], ['verifO2He', 'Vérification O2 + He'],
@@ -367,13 +367,18 @@ const appliquer = (etatRecu, action, maintenant) => {
         case 'bloc-ajouter': {
             const b = champsBloc(action.champs || {}, { proprietaire: '', participantId: null, volume: null, pressionService: null, pression: null, notes: '' }, etat);
             if (etat.blocs.some(x => x.numero.toLowerCase() === b.numero.toLowerCase())) throw refus(`Le bloc ${b.numero} est déjà dans le registre.`);
-            const bloc = { ...b, id: `B${etat.prochainBloc}`, o2: null, he: null, etat: 'a-analyser', derniereAnalyse: null, motifRetrait: '' };
+            // contenu 'air' : gonflé au compresseur, prêt sans analyse ; sinon (mélange) à analyser
+            const air = (action.champs || {}).contenu === 'air';
+            const bloc = {
+                ...b, id: `B${etat.prochainBloc}`, derniereAnalyse: null, motifRetrait: '',
+                ...(air ? { o2: 21, he: 0, etat: 'pret', gonflageAir: { heure: maintenant } } : { o2: null, he: null, etat: 'a-analyser', gonflageAir: null }),
+            };
             return { ...etat, blocs: [...etat.blocs, bloc], prochainBloc: etat.prochainBloc + 1 };
         }
 
         // Plusieurs blocs d'un même propriétaire en une fois (tout ou rien)
         case 'blocs-ajouter': {
-            const lignes = (action.blocs || []).filter(l => Object.values(l || {}).some(v => texteNet(v)));
+            const lignes = (action.blocs || []).filter(l => Object.entries(l || {}).some(([k, v]) => k !== 'contenu' && texteNet(v)));
             if (!lignes.length) throw refus('Indiquez au moins un bloc.');
             const commun = { participantId: action.participantId || null, proprietaire: action.proprietaire || '' };
             let suivant = etat;
@@ -381,6 +386,12 @@ const appliquer = (etatRecu, action, maintenant) => {
                 if (!texteNet(l.numero)) throw refus(`Ligne ${i + 1} : le numéro du bloc est obligatoire.`);
                 try { suivant = appliquer(suivant, { type: 'bloc-ajouter', champs: { ...l, ...commun } }, maintenant); } catch (e) { throw e.refus ? refus(`Ligne ${i + 1} : ${e.message}`) : e; }
             });
+            const ajoutes = suivant.blocs.slice(etat.blocs.length);
+            const airs = ajoutes.filter(b => b.etat === 'pret');
+            if (airs.length) {
+                const pour = ajoutes[0].proprietaire ? ` de ${ajoutes[0].proprietaire}` : '';
+                suivant = ecrireMC(suivant, maintenant, 'Gaz', `${airs.length > 1 ? 'Blocs' : 'Bloc'}${pour} gonflé${airs.length > 1 ? 's' : ''} à l'air (compresseur) : ${airs.map(b => b.numero + (b.pression ? ` ${b.pression} b` : '')).join(', ')}`);
+            }
             return suivant;
         }
 
@@ -393,36 +404,53 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         case 'bloc-analyser': {
             const b = trouverBloc(etat, action.id);
-            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est retiré : remettez-le en service d'abord.`);
+            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service : remettez-le en service d'abord.`);
             if (b.etat === 'en-fabrication') throw refus(`Le bloc ${b.numero} est en fabrication : terminez la fiche SSF 090.`);
             const t = teneurs(action.o2, action.he, 'Analyse');
             const par = texteNet(action.par);
             if (!par) throw refus('Indiquez qui a fait l\'analyse.');
             const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
             const heure = heureValide(action.heure, maintenant);
-            const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par } };
+            const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par }, gonflageAir: null };
             return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
                 `Bloc ${b.numero} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt`);
         }
 
+        // Regonflé à l'air au compresseur : prêt sans analyse
+        case 'bloc-gonfler-air': {
+            const b = trouverBloc(etat, action.id);
+            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service : remettez-le en service d'abord.`);
+            if (b.etat === 'en-fabrication') throw refus(`Le bloc ${b.numero} est en fabrication : terminez ou abandonnez la fiche SSF 090.`);
+            const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
+            const air = { ...b, o2: 21, he: 0, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: null, gonflageAir: { heure: maintenant } };
+            return ecrireMC(remplacerBloc(etat, air), maintenant, 'Gaz', `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} gonflé à l'air (compresseur)${air.pression ? `, ${air.pression} b` : ''}`);
+        }
+
+        // Saisi par erreur : enlevé du registre (impossible s'il a déjà une fiche SSF 090)
+        case 'bloc-supprimer': {
+            const b = trouverBloc(etat, action.id);
+            if (etat.fabrications.some(f => f.blocId === b.id)) throw refus(`Le bloc ${b.numero} a une fiche de fabrication : utilisez « Hors service » à la place.`);
+            return { ...etat, blocs: etat.blocs.filter(x => x.id !== b.id) };
+        }
+
         case 'bloc-retirer': {
             const b = trouverBloc(etat, action.id);
-            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est déjà retiré.`);
+            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est déjà hors service.`);
             const motif = texteNet(action.motif);
-            if (!motif) throw refus('Indiquez pourquoi le bloc est retiré.');
+            if (!motif) throw refus('Indiquez pourquoi le bloc est mis hors service.');
             if (etat.fabrications.some(f => f.blocId === b.id && f.statut === 'en-cours')) throw refus('Une fiche de fabrication est en cours sur ce bloc : abandonnez-la d\'abord.');
-            return ecrireMC(remplacerBloc(etat, { ...b, etat: 'retire', motifRetrait: motif }), maintenant, 'Incident', `Bloc ${b.numero} retiré : ${motif}`);
+            return ecrireMC(remplacerBloc(etat, { ...b, etat: 'retire', motifRetrait: motif }), maintenant, 'Incident', `Bloc ${b.numero} mis hors service : ${motif}`);
         }
 
         case 'bloc-remettre': {
             const b = trouverBloc(etat, action.id);
-            if (b.etat !== 'retire') throw refus(`Le bloc ${b.numero} n'est pas retiré.`);
+            if (b.etat !== 'retire') throw refus(`Le bloc ${b.numero} n'est pas hors service.`);
             return ecrireMC(remplacerBloc(etat, { ...b, etat: 'a-analyser', motifRetrait: '' }), maintenant, 'Gaz', `Bloc ${b.numero} remis en service : à analyser avant usage`);
         }
 
         case 'fabrication-creer': {
             const b = trouverBloc(etat, action.blocId);
-            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est retiré.`);
+            if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service.`);
             if (b.etat === 'en-fabrication') throw refus(`Une fiche de fabrication est déjà en cours sur le bloc ${b.numero}.`);
             const fiche = champsFabrication({
                 initial: { pression: b.pression ?? '', o2: b.o2 ?? '', he: b.he ?? '' },
@@ -456,7 +484,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             const pression = nombre(f.etapes.verifFinale.bars || f.cible.pression, 'Pression finale', { min: 1, max: 400 });
             const b = trouverBloc(etat, f.blocId);
             const heureAnalyse = heureDuJour(f.analyse2.heure, maintenant);
-            const bloc = { ...b, ...a2, pression, etat: 'pret', derniereAnalyse: { heure: heureAnalyse, ...a2, par: f.responsable } };
+            const bloc = { ...b, ...a2, pression, etat: 'pret', derniereAnalyse: { heure: heureAnalyse, ...a2, par: f.responsable }, gonflageAir: null };
             let suivant = remplacerFabrication(remplacerBloc(etat, bloc), { ...f, statut: 'validee', valideeLe: maintenant });
             return ecrireMC(suivant, maintenant, 'Gaz',
                 `Bloc ${b.numero} : ${nomMelange(a2.o2, a2.he)} fabriqué${f.utilisateur ? ` pour ${f.utilisateur}` : ''}, 2 analyses (O2 ${a2.o2} %, He ${a2.he} %), ${pression} b, prêt (responsable gonflage : ${f.responsable})`);

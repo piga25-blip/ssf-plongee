@@ -119,9 +119,29 @@ ok('plusieurs blocs d\'un plongeur en une fois, tout ou rien', () => {
     refuse(() => appliquer(e, { type: 'blocs-ajouter', participantId: 'P9', blocs: [{ numero: 'X' }] }, T('11:14')), 'plus dans la liste');
 });
 
+ok('blocs d\'air (compresseur) : prêts sans analyse, une ligne Gaz ; mélange à analyser', () => {
+    const n0 = e.mainCourante.lignes.length;
+    e = appliquer(e, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: 'A1', contenu: 'air', pression: '230' }, { numero: 'A2', contenu: 'air' }, { numero: 'M1', contenu: 'melange' }, { contenu: 'air' }] }, T('11:20'));
+    const [a1, a2, m1] = e.blocs.slice(-3);
+    assert.deepStrictEqual([a1.etat, a1.o2, a1.he, a1.pression, a2.etat, m1.etat], ['pret', 21, 0, 230, 'pret', 'a-analyser']);
+    assert.ok(blocUtilisable(e, a1.id).ok);
+    assert.strictEqual(e.mainCourante.lignes.length, n0 + 1);
+    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, "Blocs de Luc MARTIN gonflés à l'air (compresseur) : A1 230 b, A2");
+    e = appliquer(e, { type: 'bloc-gonfler-air', id: m1.id, pression: '200' }, T('11:30'));
+    assert.deepStrictEqual([e.blocs.at(-1).etat, e.blocs.at(-1).o2, e.blocs.at(-1).pression], ['pret', 21, 200]);
+    assert.ok(e.mainCourante.lignes.at(-1).texte.includes('gonflé à l\'air'));
+});
+
+ok('suppression d\'un bloc saisi par erreur, refusée s\'il a une fiche SSF 090', () => {
+    const id = e.blocs.at(-1).id;
+    e = appliquer(e, { type: 'bloc-supprimer', id }, T('11:40'));
+    assert.ok(!e.blocs.some(b => b.id === id));
+    refuse(() => appliquer(e, { type: 'bloc-supprimer', id: 'B1' }, T('11:41')), 'Hors service');
+});
+
 ok('retrait puis remise en service : à analyser de nouveau', () => {
     e = appliquer(e, { type: 'bloc-retirer', id: 'B1', motif: 'épreuve dépassée' }, T('12:00'));
-    refuse(() => appliquer(e, { type: 'fabrication-creer', blocId: 'B1' }, T('12:01')), 'retiré');
+    refuse(() => appliquer(e, { type: 'fabrication-creer', blocId: 'B1' }, T('12:01')), 'hors service');
     e = appliquer(e, { type: 'bloc-remettre', id: 'B1' }, T('12:05'));
     assert.strictEqual(e.blocs[0].etat, 'a-analyser');
 });

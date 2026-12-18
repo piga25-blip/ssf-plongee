@@ -3,7 +3,7 @@ const ETATS_BLOC = {
     'a-analyser': ['À analyser', 'attente'],
     'en-fabrication': ['En fabrication', 'attente'],
     pret: ['Prêt', 'ok'],
-    retire: ['Retiré', 'clos'],
+    retire: ['Hors service', 'clos'],
 };
 const ETAPES_090 = [
     ['remplissageO2', 'Remplissage O2', 'apresO2'], ['verifO2', 'Vérification O2'],
@@ -11,7 +11,7 @@ const ETAPES_090 = [
     ['remplissageAir', 'Remplissage air', 'apresAir'], ['verifFinale', 'Vérification O2 + He + air'],
 ];
 const melangeDuBloc = (b) => (b.o2 == null ? '—' : `${Melange.nomMelange(b.o2, b.he)}`);
-const teneursDuBloc = (b) => (b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`);
+const teneursDuBloc = (b) => (b.gonflageAir ? 'compresseur' : b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`);
 
 // Nom du propriétaire : celui du plongeur à jour s'il est relié à un participant
 const proprietaireDe = (etat, b) => {
@@ -36,7 +36,7 @@ const ChoixProprietaire = ({ etat, valeur, onChange }) => {
 };
 
 // Ajout de plusieurs blocs d'un même propriétaire, une ligne par bloc
-const LIGNE_BLOC = () => ({ numero: '', volume: '', pressionService: '', pression: '', notes: '' });
+const LIGNE_BLOC = () => ({ numero: '', contenu: 'air', volume: '', pressionService: '', pression: '', notes: '' });
 const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
     const premier = participantId || (etat.participants.find(p => !p.depart && p.role === 'plongeur') || {}).id || null;
     const [proprio, setProprio] = useState({ participantId: premier, proprietaire: '' });
@@ -44,7 +44,7 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
     const changer = (i, cle, v) => {
         const l = lignes.map((x, j) => (j === i ? { ...x, [cle]: v } : x));
         // une ligne vide est toujours proposée à la fin
-        if (i === l.length - 1 && v) l.push(LIGNE_BLOC());
+        if (i === l.length - 1 && v && cle !== 'contenu') l.push(LIGNE_BLOC());
         setLignes(l);
     };
     const nbRemplies = lignes.filter(l => l.numero.trim()).length;
@@ -57,11 +57,15 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
                 <button type="button" className="btn principal" onClick={enregistrer} disabled={!nbRemplies}>Enregistrer {nbRemplies > 0 ? `${nbRemplies} bloc${nbRemplies > 1 ? 's' : ''}` : ''}</button></>}>
             <ChoixProprietaire etat={etat} valeur={proprio} onChange={setProprio} />
             <table className="tableau saisie-blocs">
-                <thead><tr><th>N° du bloc</th><th>Volume (L)</th><th>Pression de service (b)</th><th>Pression actuelle (b)</th><th>Remarques</th><th></th></tr></thead>
+                <thead><tr><th>N° du bloc</th><th>Contenu</th><th>Volume (L)</th><th>Pression de service (b)</th><th>Pression actuelle (b)</th><th>Remarques</th><th></th></tr></thead>
                 <tbody>
                     {lignes.map((l, i) => (
                         <tr key={i}>
                             <td><input aria-label={`N° du bloc, ligne ${i + 1}`} value={l.numero} onChange={e => changer(i, 'numero', e.target.value)} autoFocus={i === 0} /></td>
+                            <td><select aria-label={`Contenu, ligne ${i + 1}`} value={l.contenu} onChange={e => changer(i, 'contenu', e.target.value)}>
+                                <option value="air">Air (compresseur)</option>
+                                <option value="melange">Mélange : à analyser</option>
+                            </select></td>
                             <td><input aria-label={`Volume, ligne ${i + 1}`} inputMode="decimal" value={l.volume} onChange={e => changer(i, 'volume', e.target.value)} /></td>
                             <td><input aria-label={`Pression de service, ligne ${i + 1}`} inputMode="decimal" value={l.pressionService} onChange={e => changer(i, 'pressionService', e.target.value)} /></td>
                             <td><input aria-label={`Pression actuelle, ligne ${i + 1}`} inputMode="decimal" value={l.pression} onChange={e => changer(i, 'pression', e.target.value)} /></td>
@@ -71,7 +75,8 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
                     ))}
                 </tbody>
             </table>
-            <p className="aide">Une nouvelle ligne apparaît dès que la dernière est commencée ; les lignes vides sont ignorées. Les blocs ajoutés sont « à analyser ».</p>
+            <p className="aide">Une nouvelle ligne apparaît dès que la dernière est commencée ; les lignes vides sont ignorées.
+                « Air (compresseur) » : le bloc est prêt tout de suite. « Mélange » : il reste « à analyser » ; pour fabriquer un mélange, utilisez ensuite « Fabriquer » (fiche SSF 090).</p>
         </Fenetre>
     );
 };
@@ -207,6 +212,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
     const [edition, setEdition] = useState(null);      // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
     const [ajout, setAjout] = useState(false);
     const [analyse, setAnalyse] = useState(null);      // { id, o2, he, pression, par }
+    const [gonflage, setGonflage] = useState(null);    // { id, pression } : regonflé à l'air
     const [fiche, setFiche] = useState(null);          // id de fabrication
     const [voirRetires, setVoirRetires] = useState(false);
     const blocs = etat.blocs || [];
@@ -229,8 +235,14 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
         if (enCours) { setFiche(enCours.id); return; }
         agir({ type: 'fabrication-creer', blocId: b.id }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
     };
+    const supprimer = (b) => {
+        if (!window.confirm(`Supprimer le bloc ${b.numero} du registre ?\n(seulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service »)`)) return;
+        agir({ type: 'bloc-supprimer', id: b.id }).then(() => montrer(`Bloc ${b.numero} supprimé`)).catch(e => montrer(e.message, 'erreur'));
+    };
+    const gonfler = () => agir({ type: 'bloc-gonfler-air', id: gonflage.id, pression: gonflage.pression })
+        .then(() => { montrer('Bloc gonflé à l\'air : prêt'); setGonflage(null); }).catch(e => montrer(e.message, 'erreur'));
     const retirer = (b) => {
-        const motif = window.prompt(`Pourquoi retirer le bloc ${b.numero} ?`);
+        const motif = window.prompt(`Pourquoi mettre le bloc ${b.numero} hors service ? (fuite, épreuve dépassée…)`);
         if (motif == null) return;
         agir({ type: 'bloc-retirer', id: b.id, motif }).catch(e => montrer(e.message, 'erreur'));
     };
@@ -243,14 +255,14 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                     <strong>{compte('pret')}</strong> prêt{compte('pret') > 1 ? 's' : ''}
                     {' · '}<strong>{compte('a-analyser')}</strong> à analyser
                     {' · '}<strong>{compte('en-fabrication')}</strong> en fabrication
-                    {compte('retire') > 0 && <> · <button type="button" className="lien" onClick={() => setVoirRetires(!voirRetires)}>{voirRetires ? 'cacher' : 'voir'} les {compte('retire')} retirés</button></>}
+                    {compte('retire') > 0 && <> · <button type="button" className="lien" onClick={() => setVoirRetires(!voirRetires)}>{voirRetires ? 'cacher' : 'voir'} les {compte('retire')} hors service</button></>}
                 </div>
                 <span className="espace" />
                 {!verrouille && <button type="button" className="btn principal" onClick={() => setAjout(true)}>+ Ajouter des blocs</button>}
             </div>
             {visibles.length === 0 ? <p className="vide">Aucun bloc dans le registre. Ajoutez les bouteilles arrivées sur le secours.</p> : (
                 <table className="tableau blocs">
-                    <thead><tr><th>Bloc</th><th>Propriétaire</th><th>Mélange</th><th>Pression</th><th>État</th><th>Dernière analyse</th><th className="non-imprime"></th></tr></thead>
+                    <thead><tr><th>Bloc</th><th>Propriétaire</th><th>Mélange</th><th>Pression</th><th>État</th><th>Gonflage ou analyse</th><th className="non-imprime"></th></tr></thead>
                     <tbody>
                         {visibles.map(b => {
                             const [libelle, type] = ETATS_BLOC[b.etat];
@@ -261,15 +273,18 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                     <td><strong>{melangeDuBloc(b)}</strong><div className="discret-texte">{teneursDuBloc(b)}</div></td>
                                     <td>{b.pression != null ? `${b.pression} b` : '—'}</td>
                                     <td><Badge type={type}>{libelle}</Badge>{b.motifRetrait && <div className="discret-texte">{b.motifRetrait}</div>}</td>
-                                    <td>{b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">par {b.derniereAnalyse.par}</div></> : '—'}</td>
+                                    <td>{b.gonflageAir ? <>{heureEtJour(b.gonflageAir.heure, maintenant)}<div className="discret-texte">air, compresseur</div></>
+                                        : b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">analyse par {b.derniereAnalyse.par}</div></> : '—'}</td>
                                     <td className="actions-ligne non-imprime">
                                         {!verrouille && b.etat !== 'retire' && <>
-                                            {b.etat !== 'en-fabrication' && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire })}>Analyser</button>}
+                                            {b.etat !== 'en-fabrication' && <button type="button" className="btn petit" title="Gonflé (ou regonflé) à l'air au compresseur" onClick={() => setGonflage({ id: b.id, pression: b.pression ?? '' })}>Air</button>}
+                                            {b.etat === 'a-analyser' && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire })}>Analyser</button>}
                                             <button type="button" className="btn petit" onClick={() => fabriquer(b)}>{b.etat === 'en-fabrication' ? 'Fiche 090' : 'Fabriquer'}</button>
                                             <button type="button" className="btn petit" onClick={() => setEdition({ id: b.id, numero: b.numero, volume: b.volume ?? '', participantId: b.participantId || null, proprietaire: b.participantId ? '' : b.proprietaire, pressionService: b.pressionService ?? '', pression: b.pression ?? '', notes: b.notes })}>Modifier</button>
-                                            {b.etat !== 'en-fabrication' && <button type="button" className="btn discret petit" title="Retirer ce bloc (défaut, épreuve…)" onClick={() => retirer(b)}>Retirer</button>}
+                                            {b.etat !== 'en-fabrication' && <button type="button" className="btn discret petit" title="Bloc défectueux, épreuve dépassée… (noté dans la main courante)" onClick={() => retirer(b)}>Hors service</button>}
                                         </>}
                                         {!verrouille && b.etat === 'retire' && <button type="button" className="btn petit" onClick={() => agir({ type: 'bloc-remettre', id: b.id }).catch(e => montrer(e.message, 'erreur'))}>Remettre en service</button>}
+                                        {!verrouille && b.etat !== 'en-fabrication' && !fabrications.some(f => f.blocId === b.id) && <button type="button" className="btn discret petit" title="Supprimer (saisi par erreur)" aria-label={`Supprimer le bloc ${b.numero}`} onClick={() => supprimer(b)}>✕</button>}
                                     </td>
                                 </tr>
                             );
@@ -277,7 +292,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                     </tbody>
                 </table>
             )}
-            <p className="aide">Seul un bloc « prêt » (analyse validée) pourra être donné à un plongeur ou mis dans une charge. Aucun calcul de décompression n'est fait.</p>
+            <p className="aide">Air du compresseur : bouton « Air ». Mélange : « Fabriquer » (fiche SSF 090). Seul un bloc « prêt » pourra être donné à un plongeur ou mis dans une charge. Aucun calcul de décompression n'est fait.</p>
 
             {fabrications.length > 0 && <>
                 <h2>Fiches de fabrication (SSF 090)</h2>
@@ -310,6 +325,14 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                         <Champ label="Pression actuelle (b)"><input inputMode="decimal" value={edition.pression} onChange={e => setEdition({ ...edition, pression: e.target.value })} /></Champ>
                     </div>
                     <Champ label="Remarques"><input value={edition.notes} onChange={e => setEdition({ ...edition, notes: e.target.value })} /></Champ>
+                </Fenetre>
+            )}
+            {gonflage && (
+                <Fenetre titre={`Bloc ${blocDe(gonflage.id).numero} gonflé à l'air`} onFermer={() => setGonflage(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setGonflage(null)}>Annuler</button>
+                        <button type="button" className="btn principal" onClick={gonfler}>Enregistrer : bloc prêt</button></>}>
+                    <Champ label="Pression après gonflage (b)"><input inputMode="decimal" value={gonflage.pression} onChange={e => setGonflage({ ...gonflage, pression: e.target.value })} autoFocus /></Champ>
+                    <p className="aide">Air au compresseur : le bloc devient « prêt » sans analyse. Une ligne Gaz est ajoutée à la main courante.</p>
                 </Fenetre>
             )}
             {ajout && <AjoutBlocs etat={etat} agir={agir} montrer={montrer} onFermer={() => setAjout(false)} />}
