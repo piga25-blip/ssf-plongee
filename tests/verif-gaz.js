@@ -127,11 +127,14 @@ ok('blocs d\'air : à tester à l\'arrivée, puis regonflages prêts sans nouvea
     assert.strictEqual(blocUtilisable(e, a1.id).ok, false);
     assert.strictEqual(e.mainCourante.lignes.length, n0);
     // test de l'air : O2 hors de 20,5-21,5 % refusé
-    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '19.8', he: 0, par: 'Jean', controle: 'air' }, T('11:25')), 'non conforme');
-    e = appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air' }, T('11:25'));
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '19.8', he: 0, par: 'Jean', controle: 'air', verificateur: 'Anne', trsp: 'Marc' }, T('11:25')), 'non conforme');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', trsp: 'Marc' }, T('11:25')), 'vérificateur');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', verificateur: 'Anne' }, T('11:25')), 'TRSP');
+    e = appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', verificateur: 'Anne', trsp: 'Marc' }, T('11:25'));
+    assert.deepStrictEqual([e.blocs.find(b => b.id === a1.id).derniereAnalyse.verificateur, e.blocs.find(b => b.id === a1.id).derniereAnalyse.trsp], ['Anne', 'Marc']);
     const t = e.blocs.find(b => b.id === a1.id);
     assert.deepStrictEqual([t.etat, t.o2, !!t.gonflageAir], ['pret', 20.9, true]);
-    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, 'Bloc A1 de Luc MARTIN : air testé (O2 20.9 %), 230 b par Jean : prêt');
+    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, 'Bloc A1 de Luc MARTIN : air testé (O2 20.9 %), 230 b : prêt (gestionnaire Jean, vérificateur Anne, TRSP Marc)');
     // regonflage d'un bloc testé : prêt ; d'un bloc jamais testé : à tester
     e = appliquer(e, { type: 'bloc-gonfler-air', id: a1.id, pression: '220' }, T('14:00'));
     assert.deepStrictEqual([e.blocs.find(b => b.id === a1.id).etat, e.blocs.find(b => b.id === a1.id).pression], ['pret', 220]);

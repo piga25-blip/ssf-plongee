@@ -238,6 +238,11 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
         if (enCours) { setFiche(enCours.id); return; }
         agir({ type: 'fabrication-creer', blocId: b.id }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
     };
+    // Vérificateur et TRSP repris du dernier test de l'air du secours
+    const nomsDuDernierTest = () => {
+        const d = blocs.map(b => b.derniereAnalyse).filter(a => a && a.trsp).sort((a, b) => (a.heure < b.heure ? 1 : -1))[0];
+        return { verificateur: d ? d.verificateur : '', trsp: d ? d.trsp : '' };
+    };
     const supprimer = async (b) => {
         if (!(await confirmer(`Supprimer le bloc ${b.numero} du registre ?\nSeulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service ».`, { bouton: 'Supprimer', danger: true }))) return;
         agir({ type: 'bloc-supprimer', id: b.id }).then(() => montrer(`Bloc ${b.numero} supprimé`)).catch(e => montrer(e.message, 'erreur'));
@@ -276,12 +281,13 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                     <td><strong>{melangeDuBloc(b)}</strong><div className="discret-texte">{teneursDuBloc(b)}</div></td>
                                     <td>{b.pression != null ? `${b.pression} b` : '—'}</td>
                                     <td><Badge type={type}>{libelle}</Badge>{b.motifRetrait && <div className="discret-texte">{b.motifRetrait}</div>}</td>
-                                    <td>{b.gonflageAir ? <>{heureEtJour(b.gonflageAir.heure, maintenant)}<div className="discret-texte">air, compresseur</div></>
-                                        : b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">analyse par {b.derniereAnalyse.par}</div></> : '—'}</td>
+                                    <td>{b.gonflageAir ? <>{heureEtJour(b.gonflageAir.heure, maintenant)}<div className="discret-texte">air, compresseur</div>
+                                        {b.derniereAnalyse && b.derniereAnalyse.trsp && <div className="discret-texte">testé : {b.derniereAnalyse.par}, vérif. {b.derniereAnalyse.verificateur}, TRSP {b.derniereAnalyse.trsp}</div>}</>
+                                        : b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">{b.derniereAnalyse.trsp ? `testé : ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`}</div></> : '—'}</td>
                                     <td className="actions-ligne non-imprime">
                                         {!verrouille && b.etat !== 'retire' && <>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn petit" title="Gonflé (ou regonflé) à l'air au compresseur" onClick={() => setGonflage({ id: b.id, pression: b.pression ?? '' })}>Air</button>}
-                                            {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air' })}>Tester</button>}
+                                            {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air', ...nomsDuDernierTest() })}>Tester</button>}
                                             {b.etat === 'a-analyser' && !b.gonflageAir && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire })}>Analyser</button>}
                                             <button type="button" className="btn petit" onClick={() => fabriquer(b)}>{b.etat === 'en-fabrication' ? 'Fiche 090' : 'Fabriquer'}</button>
                                             <button type="button" className="btn petit" onClick={() => setEdition({ id: b.id, numero: b.numero, volume: b.volume ?? '', participantId: b.participantId || null, proprietaire: b.participantId ? '' : b.proprietaire, pressionService: b.pressionService ?? '', pression: b.pression ?? '', notes: b.notes })}>Modifier</button>
@@ -348,8 +354,12 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                         <Champ label="O2 mesuré (%)"><input inputMode="decimal" value={analyse.o2} onChange={e => setAnalyse({ ...analyse, o2: e.target.value })} autoFocus /></Champ>
                         <Champ label="Pression (b)"><input inputMode="decimal" value={analyse.pression} onChange={e => setAnalyse({ ...analyse, pression: e.target.value })} /></Champ>
                     </div>
-                    <Champ label="Test fait par"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
-                    <p className="aide">Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, à l'arrivée du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test.</p>
+                    <div className="ligne-champs">
+                        <Champ label="Gestionnaire"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
+                        <Champ label="Vérificateur"><input value={analyse.verificateur} onChange={e => setAnalyse({ ...analyse, verificateur: e.target.value })} /></Champ>
+                        <Champ label="TRSP"><input value={analyse.trsp} onChange={e => setAnalyse({ ...analyse, trsp: e.target.value })} /></Champ>
+                    </div>
+                    <p className="aide">Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, à l'arrivée du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test. Les trois noms sont obligatoires ; vérificateur et TRSP sont repris du test précédent.</p>
                 </Fenetre>
             )}
             {analyse && analyse.controle !== 'air' && (

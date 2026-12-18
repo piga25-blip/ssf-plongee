@@ -408,13 +408,19 @@ const appliquer = (etatRecu, action, maintenant) => {
                 throw refus(`Air non conforme (O2 ${t.o2} % : attendu entre ${AIR_ADMIS.min} et ${AIR_ADMIS.max} %). Refaites le test ; si l'écart se confirme, mettez le bloc hors service.`);
             }
             const par = texteNet(action.par);
-            if (!par) throw refus('Indiquez qui a fait l\'analyse.');
+            if (!par) throw refus(testAir ? 'Indiquez le gestionnaire.' : 'Indiquez qui a fait l\'analyse.');
+            // Test de l'air : gestionnaire, vérificateur et TRSP nommés
+            const verificateur = texteNet(action.verificateur);
+            const trsp = texteNet(action.trsp);
+            if (testAir && !verificateur) throw refus('Indiquez le vérificateur.');
+            if (testAir && !trsp) throw refus('Indiquez le TRSP.');
+            const noms = testAir ? { verificateur, trsp } : {};
             const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
             const heure = heureValide(action.heure, maintenant);
-            const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par }, gonflageAir: testAir ? b.gonflageAir || { heure } : null };
+            const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par, ...noms }, gonflageAir: testAir ? b.gonflageAir || { heure } : null };
             if (testAir) {
                 return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
-                    `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} : air testé (O2 ${t.o2} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt`);
+                    `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} : air testé (O2 ${t.o2} %)${pret.pression ? `, ${pret.pression} b` : ''} : prêt (gestionnaire ${par}, vérificateur ${verificateur}, TRSP ${trsp})`);
             }
             return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
                 `Bloc ${b.numero} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt`);

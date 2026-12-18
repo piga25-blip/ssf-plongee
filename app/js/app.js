@@ -1640,6 +1640,14 @@ const Gaz = ({
       blocId: b.id
     }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
   };
+  // Vérificateur et TRSP repris du dernier test de l'air du secours
+  const nomsDuDernierTest = () => {
+    const d = blocs.map(b => b.derniereAnalyse).filter(a => a && a.trsp).sort((a, b) => a.heure < b.heure ? 1 : -1)[0];
+    return {
+      verificateur: d ? d.verificateur : '',
+      trsp: d ? d.trsp : ''
+    };
+  };
   const supprimer = async b => {
     if (!(await confirmer(`Supprimer le bloc ${b.numero} du registre ?\nSeulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service ».`, {
       bouton: 'Supprimer',
@@ -1705,9 +1713,11 @@ const Gaz = ({
       className: "discret-texte"
     }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.gonflageAir ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.gonflageAir.heure, maintenant), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, "air, compresseur")) : b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
+    }, "air, compresseur"), b.derniereAnalyse && b.derniereAnalyse.trsp && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, "analyse par ", b.derniereAnalyse.par)) : '—'), /*#__PURE__*/React.createElement("td", {
+    }, "test\xE9 : ", b.derniereAnalyse.par, ", v\xE9rif. ", b.derniereAnalyse.verificateur, ", TRSP ", b.derniereAnalyse.trsp)) : b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, b.derniereAnalyse.trsp ? `testé : ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`)) : '—'), /*#__PURE__*/React.createElement("td", {
       className: "actions-ligne non-imprime"
     }, !verrouille && b.etat !== 'retire' && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -1726,7 +1736,8 @@ const Gaz = ({
         he: '0',
         pression: b.pression ?? '',
         par: etat.secours.gestionnaire,
-        controle: 'air'
+        controle: 'air',
+        ...nomsDuDernierTest()
       })
     }, "Tester"), b.etat === 'a-analyser' && !b.gonflageAir && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -1924,17 +1935,35 @@ const Gaz = ({
       ...analyse,
       pression: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement(Champ, {
-    label: "Test fait par"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Gestionnaire"
   }, /*#__PURE__*/React.createElement("input", {
     value: analyse.par,
     onChange: e => setAnalyse({
       ...analyse,
       par: e.target.value
     })
-  })), /*#__PURE__*/React.createElement("p", {
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "V\xE9rificateur"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: analyse.verificateur,
+    onChange: e => setAnalyse({
+      ...analyse,
+      verificateur: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "TRSP"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: analyse.trsp,
+    onChange: e => setAnalyse({
+      ...analyse,
+      trsp: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, \xE0 l'arriv\xE9e du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test.")), analyse && analyse.controle !== 'air' && /*#__PURE__*/React.createElement(Fenetre, {
+  }, "Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, \xE0 l'arriv\xE9e du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test. Les trois noms sont obligatoires ; v\xE9rificateur et TRSP sont repris du test pr\xE9c\xE9dent.")), analyse && analyse.controle !== 'air' && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Analyse du bloc ${blocDe(analyse.id).numero}`,
     onFermer: () => setAnalyse(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
