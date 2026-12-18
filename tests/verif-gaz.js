@@ -119,17 +119,25 @@ ok('plusieurs blocs d\'un plongeur en une fois, tout ou rien', () => {
     refuse(() => appliquer(e, { type: 'blocs-ajouter', participantId: 'P9', blocs: [{ numero: 'X' }] }, T('11:14')), 'plus dans la liste');
 });
 
-ok('blocs d\'air (compresseur) : prêts sans analyse, une ligne Gaz ; mélange à analyser', () => {
+ok('blocs d\'air : à tester à l\'arrivée, puis regonflages prêts sans nouveau test', () => {
     const n0 = e.mainCourante.lignes.length;
     e = appliquer(e, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: 'A1', contenu: 'air', pression: '230' }, { numero: 'A2', contenu: 'air' }, { numero: 'M1', contenu: 'melange' }, { contenu: 'air' }] }, T('11:20'));
     const [a1, a2, m1] = e.blocs.slice(-3);
-    assert.deepStrictEqual([a1.etat, a1.o2, a1.he, a1.pression, a2.etat, m1.etat], ['pret', 21, 0, 230, 'pret', 'a-analyser']);
-    assert.ok(blocUtilisable(e, a1.id).ok);
-    assert.strictEqual(e.mainCourante.lignes.length, n0 + 1);
-    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, "Blocs de Luc MARTIN gonflés à l'air (compresseur) : A1 230 b, A2");
-    e = appliquer(e, { type: 'bloc-gonfler-air', id: m1.id, pression: '200' }, T('11:30'));
-    assert.deepStrictEqual([e.blocs.at(-1).etat, e.blocs.at(-1).o2, e.blocs.at(-1).pression], ['pret', 21, 200]);
-    assert.ok(e.mainCourante.lignes.at(-1).texte.includes('gonflé à l\'air'));
+    assert.deepStrictEqual([a1.etat, a1.o2, a1.he, a1.pression, a2.etat, m1.etat, !!m1.gonflageAir], ['a-analyser', 21, 0, 230, 'a-analyser', 'a-analyser', false]);
+    assert.strictEqual(blocUtilisable(e, a1.id).ok, false);
+    assert.strictEqual(e.mainCourante.lignes.length, n0);
+    // test de l'air : O2 hors de 20,5-21,5 % refusé
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '19.8', he: 0, par: 'Jean', controle: 'air' }, T('11:25')), 'non conforme');
+    e = appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air' }, T('11:25'));
+    const t = e.blocs.find(b => b.id === a1.id);
+    assert.deepStrictEqual([t.etat, t.o2, !!t.gonflageAir], ['pret', 20.9, true]);
+    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, 'Bloc A1 de Luc MARTIN : air testé (O2 20.9 %), 230 b par Jean : prêt');
+    // regonflage d'un bloc testé : prêt ; d'un bloc jamais testé : à tester
+    e = appliquer(e, { type: 'bloc-gonfler-air', id: a1.id, pression: '220' }, T('14:00'));
+    assert.deepStrictEqual([e.blocs.find(b => b.id === a1.id).etat, e.blocs.find(b => b.id === a1.id).pression], ['pret', 220]);
+    e = appliquer(e, { type: 'bloc-gonfler-air', id: m1.id, pression: '200' }, T('14:05'));
+    assert.strictEqual(e.blocs.at(-1).etat, 'a-analyser');
+    assert.ok(e.mainCourante.lignes.at(-1).texte.endsWith('à tester'));
 });
 
 ok('suppression d\'un bloc saisi par erreur, refusée s\'il a une fiche SSF 090', () => {

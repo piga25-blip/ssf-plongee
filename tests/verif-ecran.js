@@ -120,8 +120,16 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
             assert.strictEqual(await page.locator('tr', { hasText: 'Luc MARTIN' }).count(), 3);
             // L2 et L3 : air du compresseur, prêts tout de suite ; 7 : mélange, à analyser
-            await page.locator('table.blocs tr', { hasText: 'L2' }).getByText('Prêt').waitFor();
-            assert.ok((await page.locator('table.blocs tr', { hasText: 'L2' }).innerText()).includes('compresseur'));
+            const l2 = page.locator('table.blocs tr', { hasText: 'L2' });
+            await l2.getByText('À tester').waitFor();
+            await l2.getByRole('button', { name: 'Tester' }).click();
+            await fenetre().getByLabel('O2 mesuré (%)').fill('19,5');
+            await fenetre().getByRole('button', { name: 'Air conforme : bloc prêt' }).click();
+            await page.getByText(/Air non conforme/).waitFor();
+            await fenetre().getByLabel('O2 mesuré (%)').fill('20,9');
+            await fenetre().getByRole('button', { name: 'Air conforme : bloc prêt' }).click();
+            await l2.getByText('Prêt').waitFor();
+            assert.ok((await l2.innerText()).includes('testé O2 20.9 %'));
             await page.locator('table.blocs tr', { hasText: 'L3' }).getByRole('button', { name: 'Supprimer le bloc L3' }).click();
             await page.locator('table.blocs tr', { hasText: 'L3' }).waitFor({ state: 'detached' });
             await page.locator('table.blocs tr', { hasText: 'L2' }).getByRole('button', { name: 'Air' }).click();

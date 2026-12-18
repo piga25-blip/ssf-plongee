@@ -10,8 +10,10 @@ const ETAPES_090 = [
     ['remplissageHe', 'Remplissage He', 'apresHe'], ['verifO2He', 'Vérification O2 + He'],
     ['remplissageAir', 'Remplissage air', 'apresAir'], ['verifFinale', 'Vérification O2 + He + air'],
 ];
+// Libellé de l'état : un bloc d'air pas encore testé est « à tester »
+const etatDuBloc = (b) => (b.etat === 'a-analyser' && b.gonflageAir ? ['À tester', 'attente'] : ETATS_BLOC[b.etat]);
 const melangeDuBloc = (b) => (b.o2 == null ? '—' : `${Melange.nomMelange(b.o2, b.he)}`);
-const teneursDuBloc = (b) => (b.gonflageAir ? 'compresseur' : b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`);
+const teneursDuBloc = (b) => (b.gonflageAir ? (b.derniereAnalyse && b.derniereAnalyse.he === 0 ? `compresseur · testé O2 ${b.derniereAnalyse.o2} %` : 'compresseur') : b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`);
 
 // Nom du propriétaire : celui du plongeur à jour s'il est relié à un participant
 const proprietaireDe = (etat, b) => {
@@ -63,7 +65,7 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
                         <tr key={i}>
                             <td><input aria-label={`N° du bloc, ligne ${i + 1}`} value={l.numero} onChange={e => changer(i, 'numero', e.target.value)} autoFocus={i === 0} /></td>
                             <td><select aria-label={`Contenu, ligne ${i + 1}`} value={l.contenu} onChange={e => changer(i, 'contenu', e.target.value)}>
-                                <option value="air">Air (compresseur)</option>
+                                <option value="air">Air (compresseur) : à tester</option>
                                 <option value="melange">Mélange : à analyser</option>
                             </select></td>
                             <td><input aria-label={`Volume, ligne ${i + 1}`} inputMode="decimal" value={l.volume} onChange={e => changer(i, 'volume', e.target.value)} /></td>
@@ -76,7 +78,8 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
                 </tbody>
             </table>
             <p className="aide">Une nouvelle ligne apparaît dès que la dernière est commencée ; les lignes vides sont ignorées.
-                « Air (compresseur) » : le bloc est prêt tout de suite. « Mélange » : il reste « à analyser » ; pour fabriquer un mélange, utilisez ensuite « Fabriquer » (fiche SSF 090).</p>
+                « Air » : le bloc est testé une fois à son arrivée (bouton « Tester »), puis il est prêt ; ses regonflages au compresseur ne demandent plus de test.
+                « Mélange » : il reste « à analyser » ; pour fabriquer un mélange, utilisez ensuite « Fabriquer » (fiche SSF 090).</p>
         </Fenetre>
     );
 };
@@ -211,7 +214,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
     const maintenant = useMaintenant();
     const [edition, setEdition] = useState(null);      // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
     const [ajout, setAjout] = useState(false);
-    const [analyse, setAnalyse] = useState(null);      // { id, o2, he, pression, par }
+    const [analyse, setAnalyse] = useState(null);      // { id, o2, he, pression, par, controle? } ; controle 'air' = test de l'air
     const [gonflage, setGonflage] = useState(null);    // { id, pression } : regonflé à l'air
     const [fiche, setFiche] = useState(null);          // id de fabrication
     const [voirRetires, setVoirRetires] = useState(false);
@@ -253,7 +256,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
             <div className="barre-outils">
                 <div>
                     <strong>{compte('pret')}</strong> prêt{compte('pret') > 1 ? 's' : ''}
-                    {' · '}<strong>{compte('a-analyser')}</strong> à analyser
+                    {' · '}<strong>{compte('a-analyser')}</strong> à tester ou analyser
                     {' · '}<strong>{compte('en-fabrication')}</strong> en fabrication
                     {compte('retire') > 0 && <> · <button type="button" className="lien" onClick={() => setVoirRetires(!voirRetires)}>{voirRetires ? 'cacher' : 'voir'} les {compte('retire')} hors service</button></>}
                 </div>
@@ -265,7 +268,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                     <thead><tr><th>Bloc</th><th>Propriétaire</th><th>Mélange</th><th>Pression</th><th>État</th><th>Gonflage ou analyse</th><th className="non-imprime"></th></tr></thead>
                     <tbody>
                         {visibles.map(b => {
-                            const [libelle, type] = ETATS_BLOC[b.etat];
+                            const [libelle, type] = etatDuBloc(b);
                             return (
                                 <tr key={b.id} className={b.etat === 'retire' ? 'parti' : ''}>
                                     <td><strong>{b.numero}</strong>{b.volume && <div className="discret-texte">{b.volume} L{b.pressionService ? ` · ${b.pressionService} b service` : ''}</div>}</td>
@@ -278,7 +281,8 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                     <td className="actions-ligne non-imprime">
                                         {!verrouille && b.etat !== 'retire' && <>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn petit" title="Gonflé (ou regonflé) à l'air au compresseur" onClick={() => setGonflage({ id: b.id, pression: b.pression ?? '' })}>Air</button>}
-                                            {b.etat === 'a-analyser' && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire })}>Analyser</button>}
+                                            {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air' })}>Tester</button>}
+                                            {b.etat === 'a-analyser' && !b.gonflageAir && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire })}>Analyser</button>}
                                             <button type="button" className="btn petit" onClick={() => fabriquer(b)}>{b.etat === 'en-fabrication' ? 'Fiche 090' : 'Fabriquer'}</button>
                                             <button type="button" className="btn petit" onClick={() => setEdition({ id: b.id, numero: b.numero, volume: b.volume ?? '', participantId: b.participantId || null, proprietaire: b.participantId ? '' : b.proprietaire, pressionService: b.pressionService ?? '', pression: b.pression ?? '', notes: b.notes })}>Modifier</button>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn discret petit" title="Bloc défectueux, épreuve dépassée… (noté dans la main courante)" onClick={() => retirer(b)}>Hors service</button>}
@@ -292,7 +296,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                     </tbody>
                 </table>
             )}
-            <p className="aide">Air du compresseur : bouton « Air ». Mélange : « Fabriquer » (fiche SSF 090). Seul un bloc « prêt » pourra être donné à un plongeur ou mis dans une charge. Aucun calcul de décompression n'est fait.</p>
+            <p className="aide">Bloc d'air : « Tester » à son arrivée, puis « Air » à chaque regonflage au compresseur. Mélange : « Fabriquer » (fiche SSF 090). Seul un bloc « prêt » pourra être donné à un plongeur ou mis dans une charge. Aucun calcul de décompression n'est fait.</p>
 
             {fabrications.length > 0 && <>
                 <h2>Fiches de fabrication (SSF 090)</h2>
@@ -332,11 +336,23 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                     pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setGonflage(null)}>Annuler</button>
                         <button type="button" className="btn principal" onClick={gonfler}>Enregistrer : bloc prêt</button></>}>
                     <Champ label="Pression après gonflage (b)"><input inputMode="decimal" value={gonflage.pression} onChange={e => setGonflage({ ...gonflage, pression: e.target.value })} autoFocus /></Champ>
-                    <p className="aide">Air au compresseur : le bloc devient « prêt » sans analyse. Une ligne Gaz est ajoutée à la main courante.</p>
+                    <p className="aide">{blocDe(gonflage.id).derniereAnalyse ? 'Bloc déjà testé : il redevient « prêt » sans nouveau test.' : 'Bloc jamais testé : il sera « à tester ».'} Une ligne Gaz est ajoutée à la main courante.</p>
                 </Fenetre>
             )}
             {ajout && <AjoutBlocs etat={etat} agir={agir} montrer={montrer} onFermer={() => setAjout(false)} />}
-            {analyse && (
+            {analyse && analyse.controle === 'air' && (
+                <Fenetre titre={`Test de l'air du bloc ${blocDe(analyse.id).numero}`} onFermer={() => setAnalyse(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setAnalyse(null)}>Annuler</button>
+                        <button type="button" className="btn principal" onClick={enregistrerAnalyse}>Air conforme : bloc prêt</button></>}>
+                    <div className="ligne-champs">
+                        <Champ label="O2 mesuré (%)"><input inputMode="decimal" value={analyse.o2} onChange={e => setAnalyse({ ...analyse, o2: e.target.value })} autoFocus /></Champ>
+                        <Champ label="Pression (b)"><input inputMode="decimal" value={analyse.pression} onChange={e => setAnalyse({ ...analyse, pression: e.target.value })} /></Champ>
+                    </div>
+                    <Champ label="Test fait par"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
+                    <p className="aide">Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, à l'arrivée du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test.</p>
+                </Fenetre>
+            )}
+            {analyse && analyse.controle !== 'air' && (
                 <Fenetre titre={`Analyse du bloc ${blocDe(analyse.id).numero}`} onFermer={() => setAnalyse(null)}
                     pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setAnalyse(null)}>Annuler</button>
                         <button type="button" className="btn principal" onClick={enregistrerAnalyse}>Enregistrer : bloc prêt</button></>}>

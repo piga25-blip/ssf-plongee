@@ -997,8 +997,10 @@ const ETATS_BLOC = {
   retire: ['Hors service', 'clos']
 };
 const ETAPES_090 = [['remplissageO2', 'Remplissage O2', 'apresO2'], ['verifO2', 'Vérification O2'], ['remplissageHe', 'Remplissage He', 'apresHe'], ['verifO2He', 'Vérification O2 + He'], ['remplissageAir', 'Remplissage air', 'apresAir'], ['verifFinale', 'Vérification O2 + He + air']];
+// Libellé de l'état : un bloc d'air pas encore testé est « à tester »
+const etatDuBloc = b => b.etat === 'a-analyser' && b.gonflageAir ? ['À tester', 'attente'] : ETATS_BLOC[b.etat];
 const melangeDuBloc = b => b.o2 == null ? '—' : `${Melange.nomMelange(b.o2, b.he)}`;
-const teneursDuBloc = b => b.gonflageAir ? 'compresseur' : b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`;
+const teneursDuBloc = b => b.gonflageAir ? b.derniereAnalyse && b.derniereAnalyse.he === 0 ? `compresseur · testé O2 ${b.derniereAnalyse.o2} %` : 'compresseur' : b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`;
 
 // Nom du propriétaire : celui du plongeur à jour s'il est relié à un participant
 const proprietaireDe = (etat, b) => {
@@ -1115,7 +1117,7 @@ const AjoutBlocs = ({
     onChange: e => changer(i, 'contenu', e.target.value)
   }, /*#__PURE__*/React.createElement("option", {
     value: "air"
-  }, "Air (compresseur)"), /*#__PURE__*/React.createElement("option", {
+  }, "Air (compresseur) : \xE0 tester"), /*#__PURE__*/React.createElement("option", {
     value: "melange"
   }, "M\xE9lange : \xE0 analyser"))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
     "aria-label": `Volume, ligne ${i + 1}`,
@@ -1143,7 +1145,7 @@ const AjoutBlocs = ({
     onClick: () => setLignes(lignes.filter((_, j) => j !== i))
   }, "\u2715")))))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Une nouvelle ligne appara\xEEt d\xE8s que la derni\xE8re est commenc\xE9e ; les lignes vides sont ignor\xE9es. \xAB Air (compresseur) \xBB : le bloc est pr\xEAt tout de suite. \xAB M\xE9lange \xBB : il reste \xAB \xE0 analyser \xBB ; pour fabriquer un m\xE9lange, utilisez ensuite \xAB Fabriquer \xBB (fiche SSF 090)."));
+  }, "Une nouvelle ligne appara\xEEt d\xE8s que la derni\xE8re est commenc\xE9e ; les lignes vides sont ignor\xE9es. \xAB Air \xBB : le bloc est test\xE9 une fois \xE0 son arriv\xE9e (bouton \xAB Tester \xBB), puis il est pr\xEAt ; ses regonflages au compresseur ne demandent plus de test. \xAB M\xE9lange \xBB : il reste \xAB \xE0 analyser \xBB ; pour fabriquer un m\xE9lange, utilisez ensuite \xAB Fabriquer \xBB (fiche SSF 090)."));
 };
 
 // --------------------------------------------------------------- fiche SSF 090
@@ -1483,7 +1485,7 @@ const Gaz = ({
   const maintenant = useMaintenant();
   const [edition, setEdition] = useState(null); // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
   const [ajout, setAjout] = useState(false);
-  const [analyse, setAnalyse] = useState(null); // { id, o2, he, pression, par }
+  const [analyse, setAnalyse] = useState(null); // { id, o2, he, pression, par, controle? } ; controle 'air' = test de l'air
   const [gonflage, setGonflage] = useState(null); // { id, pression } : regonflé à l'air
   const [fiche, setFiche] = useState(null); // id de fabrication
   const [voirRetires, setVoirRetires] = useState(false);
@@ -1560,7 +1562,7 @@ const Gaz = ({
   const ficheOuverte = fiche && fabrications.find(f => f.id === fiche);
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "barre-outils"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, compte('pret')), " pr\xEAt", compte('pret') > 1 ? 's' : '', ' · ', /*#__PURE__*/React.createElement("strong", null, compte('a-analyser')), " \xE0 analyser", ' · ', /*#__PURE__*/React.createElement("strong", null, compte('en-fabrication')), " en fabrication", compte('retire') > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, compte('pret')), " pr\xEAt", compte('pret') > 1 ? 's' : '', ' · ', /*#__PURE__*/React.createElement("strong", null, compte('a-analyser')), " \xE0 tester ou analyser", ' · ', /*#__PURE__*/React.createElement("strong", null, compte('en-fabrication')), " en fabrication", compte('retire') > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "lien",
     onClick: () => setVoirRetires(!voirRetires)
@@ -1577,7 +1579,7 @@ const Gaz = ({
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Propri\xE9taire"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange"), /*#__PURE__*/React.createElement("th", null, "Pression"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null, "Gonflage ou analyse"), /*#__PURE__*/React.createElement("th", {
     className: "non-imprime"
   }))), /*#__PURE__*/React.createElement("tbody", null, visibles.map(b => {
-    const [libelle, type] = ETATS_BLOC[b.etat];
+    const [libelle, type] = etatDuBloc(b);
     return /*#__PURE__*/React.createElement("tr", {
       key: b.id,
       className: b.etat === 'retire' ? 'parti' : ''
@@ -1603,7 +1605,18 @@ const Gaz = ({
         id: b.id,
         pression: b.pression ?? ''
       })
-    }, "Air"), b.etat === 'a-analyser' && /*#__PURE__*/React.createElement("button", {
+    }, "Air"), b.etat === 'a-analyser' && b.gonflageAir && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit principal",
+      onClick: () => setAnalyse({
+        id: b.id,
+        o2: '',
+        he: '0',
+        pression: b.pression ?? '',
+        par: etat.secours.gestionnaire,
+        controle: 'air'
+      })
+    }, "Tester"), b.etat === 'a-analyser' && !b.gonflageAir && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
       onClick: () => setAnalyse({
@@ -1651,7 +1664,7 @@ const Gaz = ({
     }, "\u2715")));
   }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Air du compresseur : bouton \xAB Air \xBB. M\xE9lange : \xAB Fabriquer \xBB (fiche SSF 090). Seul un bloc \xAB pr\xEAt \xBB pourra \xEAtre donn\xE9 \xE0 un plongeur ou mis dans une charge. Aucun calcul de d\xE9compression n'est fait."), fabrications.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Fiches de fabrication (SSF 090)"), /*#__PURE__*/React.createElement("table", {
+  }, "Bloc d'air : \xAB Tester \xBB \xE0 son arriv\xE9e, puis \xAB Air \xBB \xE0 chaque regonflage au compresseur. M\xE9lange : \xAB Fabriquer \xBB (fiche SSF 090). Seul un bloc \xAB pr\xEAt \xBB pourra \xEAtre donn\xE9 \xE0 un plongeur ou mis dans une charge. Aucun calcul de d\xE9compression n'est fait."), fabrications.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Fiches de fabrication (SSF 090)"), /*#__PURE__*/React.createElement("table", {
     className: "tableau"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Fiche"), /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Utilisateur"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange \xE0 obtenir"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, fabrications.slice().reverse().map(f => /*#__PURE__*/React.createElement("tr", {
     key: f.id
@@ -1759,12 +1772,57 @@ const Gaz = ({
     autoFocus: true
   })), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Air au compresseur : le bloc devient \xAB pr\xEAt \xBB sans analyse. Une ligne Gaz est ajout\xE9e \xE0 la main courante.")), ajout && /*#__PURE__*/React.createElement(AjoutBlocs, {
+  }, blocDe(gonflage.id).derniereAnalyse ? 'Bloc déjà testé : il redevient « prêt » sans nouveau test.' : 'Bloc jamais testé : il sera « à tester ».', " Une ligne Gaz est ajout\xE9e \xE0 la main courante.")), ajout && /*#__PURE__*/React.createElement(AjoutBlocs, {
     etat: etat,
     agir: agir,
     montrer: montrer,
     onFermer: () => setAjout(false)
-  }), analyse && /*#__PURE__*/React.createElement(Fenetre, {
+  }), analyse && analyse.controle === 'air' && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Test de l'air du bloc ${blocDe(analyse.id).numero}`,
+    onFermer: () => setAnalyse(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setAnalyse(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrerAnalyse
+    }, "Air conforme : bloc pr\xEAt"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "O2 mesur\xE9 (%)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: analyse.o2,
+    onChange: e => setAnalyse({
+      ...analyse,
+      o2: e.target.value
+    }),
+    autoFocus: true
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression (b)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: analyse.pression,
+    onChange: e => setAnalyse({
+      ...analyse,
+      pression: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Test fait par"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: analyse.par,
+    onChange: e => setAnalyse({
+      ...analyse,
+      par: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, \xE0 l'arriv\xE9e du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test.")), analyse && analyse.controle !== 'air' && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Analyse du bloc ${blocDe(analyse.id).numero}`,
     onFermer: () => setAnalyse(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {

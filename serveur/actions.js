@@ -134,7 +134,8 @@ const ETAPES_090 = [
     ['remplissageHe', 'Remplissage He'], ['verifO2He', 'Vérification O2 + He'],
     ['remplissageAir', 'Remplissage air'], ['verifFinale', 'Vérification O2 + He + air'],
 ];
-const ECART_ANALYSES = { o2: 1, he: 2 }; // écart admis entre la 1re et la 2nde analyse (points de %)
+const ECART_ANALYSES = { o2: 1, he: 2 };
+const AIR_ADMIS = { min: 20.5, max: 21.5 }; // O2 mesuré pour accepter l'air d'un bloc (test à l'arrivée) // écart admis entre la 1re et la 2nde analyse (points de %)
 
 // Secours enregistré avant le lot 2 : parties manquantes ajoutées
 const completerEtat = (etat) => ({
@@ -367,11 +368,12 @@ const appliquer = (etatRecu, action, maintenant) => {
         case 'bloc-ajouter': {
             const b = champsBloc(action.champs || {}, { proprietaire: '', participantId: null, volume: null, pressionService: null, pression: null, notes: '' }, etat);
             if (etat.blocs.some(x => x.numero.toLowerCase() === b.numero.toLowerCase())) throw refus(`Le bloc ${b.numero} est déjà dans le registre.`);
-            // contenu 'air' : gonflé au compresseur, prêt sans analyse ; sinon (mélange) à analyser
+            // contenu 'air' : gonflé au compresseur, à tester à son arrivée (ensuite les regonflages n'en demandent plus) ;
+            // sinon (mélange) à analyser
             const air = (action.champs || {}).contenu === 'air';
             const bloc = {
                 ...b, id: `B${etat.prochainBloc}`, derniereAnalyse: null, motifRetrait: '',
-                ...(air ? { o2: 21, he: 0, etat: 'pret', gonflageAir: { heure: maintenant } } : { o2: null, he: null, etat: 'a-analyser', gonflageAir: null }),
+                ...(air ? { o2: 21, he: 0, etat: 'a-analyser', gonflageAir: { heure: maintenant } } : { o2: null, he: null, etat: 'a-analyser', gonflageAir: null }),
             };
             return { ...etat, blocs: [...etat.blocs, bloc], prochainBloc: etat.prochainBloc + 1 };
         }
@@ -386,12 +388,6 @@ const appliquer = (etatRecu, action, maintenant) => {
                 if (!texteNet(l.numero)) throw refus(`Ligne ${i + 1} : le numéro du bloc est obligatoire.`);
                 try { suivant = appliquer(suivant, { type: 'bloc-ajouter', champs: { ...l, ...commun } }, maintenant); } catch (e) { throw e.refus ? refus(`Ligne ${i + 1} : ${e.message}`) : e; }
             });
-            const ajoutes = suivant.blocs.slice(etat.blocs.length);
-            const airs = ajoutes.filter(b => b.etat === 'pret');
-            if (airs.length) {
-                const pour = ajoutes[0].proprietaire ? ` de ${ajoutes[0].proprietaire}` : '';
-                suivant = ecrireMC(suivant, maintenant, 'Gaz', `${airs.length > 1 ? 'Blocs' : 'Bloc'}${pour} gonflé${airs.length > 1 ? 's' : ''} à l'air (compresseur) : ${airs.map(b => b.numero + (b.pression ? ` ${b.pression} b` : '')).join(', ')}`);
-            }
             return suivant;
         }
 
@@ -407,23 +403,32 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service : remettez-le en service d'abord.`);
             if (b.etat === 'en-fabrication') throw refus(`Le bloc ${b.numero} est en fabrication : terminez la fiche SSF 090.`);
             const t = teneurs(action.o2, action.he, 'Analyse');
+            const testAir = action.controle === 'air';
+            if (testAir && (t.he > 0 || t.o2 < AIR_ADMIS.min || t.o2 > AIR_ADMIS.max)) {
+                throw refus(`Air non conforme (O2 ${t.o2} % : attendu entre ${AIR_ADMIS.min} et ${AIR_ADMIS.max} %). Refaites le test ; si l'écart se confirme, mettez le bloc hors service.`);
+            }
             const par = texteNet(action.par);
             if (!par) throw refus('Indiquez qui a fait l\'analyse.');
             const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
             const heure = heureValide(action.heure, maintenant);
-            const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par }, gonflageAir: null };
+            const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par }, gonflageAir: testAir ? b.gonflageAir || { heure } : null };
+            if (testAir) {
+                return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
+                    `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} : air testé (O2 ${t.o2} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt`);
+            }
             return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
                 `Bloc ${b.numero} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt`);
         }
 
-        // Regonflé à l'air au compresseur : prêt sans analyse
+        // Regonflé à l'air au compresseur : prêt sans nouveau test s'il a déjà été testé ou analysé, sinon à tester
         case 'bloc-gonfler-air': {
             const b = trouverBloc(etat, action.id);
             if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service : remettez-le en service d'abord.`);
             if (b.etat === 'en-fabrication') throw refus(`Le bloc ${b.numero} est en fabrication : terminez ou abandonnez la fiche SSF 090.`);
             const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
-            const air = { ...b, o2: 21, he: 0, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: null, gonflageAir: { heure: maintenant } };
-            return ecrireMC(remplacerBloc(etat, air), maintenant, 'Gaz', `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} gonflé à l'air (compresseur)${air.pression ? `, ${air.pression} b` : ''}`);
+            const deja = !!b.derniereAnalyse;
+            const air = { ...b, o2: 21, he: 0, pression: pression ?? b.pression, etat: deja ? 'pret' : 'a-analyser', gonflageAir: { heure: maintenant } };
+            return ecrireMC(remplacerBloc(etat, air), maintenant, 'Gaz', `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} gonflé à l'air (compresseur)${air.pression ? `, ${air.pression} b` : ''}${deja ? '' : ' : à tester'}`);
         }
 
         // Saisi par erreur : enlevé du registre (impossible s'il a déjà une fiche SSF 090)
