@@ -20,6 +20,11 @@
 // GET    /api/liaison                      liaison avec le PC (lot 5) : état, lignes en attente, équipes du PC
 // POST   /api/liaison                      { adresse, code, secoursId } → connexion au PC
 // POST   /api/liaison/arreter | /api/liaison/reessayer
+// GET    /api/caissons                     annuaire des caissons hyperbares (SSF 079, lot 6)
+// POST   /api/caissons                     { id?, champs, par } → ajoute ou modifie un caisson
+// POST   /api/caissons/:id/verifier        { par } ; POST /api/caissons/:id/supprimer { par }
+// GET    /api/materiel-type                liste type du matériel commun (SSF 088)
+// POST   /api/materiel-type                { articles }
 
 const http = require('http');
 const fs = require('fs');
@@ -27,6 +32,7 @@ const path = require('path');
 const { creerStockage } = require('./stockage');
 const { etatInitial, appliquer, identifiantSecours, refus } = require('./actions');
 const { creerLiaison } = require('./liaison');
+const { creerAnnuaires } = require('./annuaires');
 
 const FORMAT_EXPORT = 'ssf-plongee-secours';
 const TYPES = {
@@ -72,6 +78,7 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
         if (apres !== avant) enregistrer(id, apres, action);
         return apres;
     };
+    const annuaires = creerAnnuaires(racine, horloge);
     const liaison = creerLiaison({ racine, lireSecours: (id) => stockage.lireSecours(id), appliquerAction, delaiReconnexionMs, journal: (t) => console.error('[liaison]', t) });
 
     const api = async (req, res, morceaux) => {
@@ -85,6 +92,17 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
             if (m === 'POST' && !id) { liaison.demarrer(await lireCorps(req)); return envoyerJSON(res, 200, liaison.etat()); }
             if (m === 'POST' && id === 'arreter') { liaison.arreter(); return envoyerJSON(res, 200, liaison.etat()); }
             if (m === 'POST' && id === 'reessayer') { liaison.reessayer(); return envoyerJSON(res, 200, liaison.etat()); }
+        }
+
+        if (ressource === 'caissons') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, annuaires.caissons());
+            if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.enregistrerCaisson(await lireCorps(req)));
+            if (m === 'POST' && id && sous === 'verifier') return envoyerJSON(res, 200, annuaires.verifierCaisson({ ...(await lireCorps(req)), id }));
+            if (m === 'POST' && id && sous === 'supprimer') return envoyerJSON(res, 200, annuaires.supprimerCaisson({ ...(await lireCorps(req)), id }));
+        }
+        if (ressource === 'materiel-type') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, annuaires.materielType());
+            if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.enregistrerMaterielType((await lireCorps(req)).articles));
         }
 
         if (ressource === 'plongeurs') {

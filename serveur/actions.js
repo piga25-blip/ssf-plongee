@@ -19,6 +19,8 @@
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
 //                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp, statut, creeLe }]  (fiche SSF 090)
 //                 noms : air → « fait par » + responsable gonflage ; mélange → gestionnaire, vérificateur, TRSP
+//   materiel      [{ id, materiel, quantite, auPC, surSite, verifie, commentaire }]  (fiche SSF 088, lot 6)
+//                 auPC / surSite : 'o' | 'n' | '' ; verifie : case ✔ de l'imprimé
 //
 // Main courante plongée (SSF 092) : lignes PLG-001, PLG-002… Seules les catégories Gaz, Charges et
 // Incident sont destinées au PC (envoi « a-envoyer », puis « envoyee » au lot 5) ; les autres
@@ -148,8 +150,21 @@ const AIR_ADMIS = { min: 20.5, max: 21.5 }; // O2 mesuré pour accepter l'air d'
 // Secours enregistré avant le lot 2 : parties manquantes ajoutées
 const completerEtat = (etat) => ({
     blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1, equipes: [], prochainEquipe: 1,
+    materiel: [], prochainMateriel: 1,
     ...etat,
 });
+
+// Ligne de la fiche SSF 088 : champs reçus appliqués sur « avant »
+const OUI_NON = ['o', 'n', ''];
+const champsMateriel = (c, avant) => {
+    const m = { ...avant };
+    if ('materiel' in c) m.materiel = texteNet(c.materiel).slice(0, 120);
+    if ('quantite' in c) m.quantite = texteNet(c.quantite).slice(0, 40);
+    if ('commentaire' in c) m.commentaire = texteNet(c.commentaire).slice(0, 300);
+    ['auPC', 'surSite'].forEach(k => { if (k in c) { if (!OUI_NON.includes(c[k])) throw refus('Réponse attendue : o, n ou rien.'); m[k] = c[k]; } });
+    if ('verifie' in c) m.verifie = !!c.verifie;
+    return m;
+};
 
 const nombre = (v, nom, { min = 0, max = Infinity, vide = false } = {}) => {
     if ((v === '' || v == null) && vide) return null;
@@ -699,6 +714,37 @@ const appliquer = (etatRecu, action, maintenant) => {
             }
             return ecrireMC(remplacerCharge(etat, { ...c, [derniere[0]]: null }), maintenant, 'Charges',
                 `Charge ${c.numero} : étape « ${derniere[1]} » de ${heureLisible(c[derniere[0]])} annulée (saisie par erreur)`);
+        }
+
+        // ---------------------------------------------------------------- matériel commun (SSF 088)
+        // lignes : [{ materiel, quantite, auPC, surSite, commentaire }] ; un matériel déjà présent
+        // (même nom) n'est pas ajouté deux fois (liste type reprise deux fois, par exemple)
+        case 'materiel-ajouter': {
+            let n = etat.prochainMateriel;
+            const presents = new Set(etat.materiel.map(m => m.materiel.toLowerCase()));
+            const nouveaux = [];
+            for (const l of action.lignes || []) {
+                const m = champsMateriel(l, { materiel: '', quantite: '', auPC: '', surSite: '', verifie: false, commentaire: '' });
+                if (!m.materiel || presents.has(m.materiel.toLowerCase())) continue;
+                presents.add(m.materiel.toLowerCase());
+                nouveaux.push({ ...m, id: `M${n++}` });
+            }
+            if (!nouveaux.length) throw refus((action.lignes || []).some(l => texteNet(l && l.materiel)) ? 'Ce matériel est déjà dans la liste.' : 'Indiquez le matériel.');
+            return { ...etat, materiel: [...etat.materiel, ...nouveaux], prochainMateriel: n };
+        }
+
+        case 'materiel-modifier': {
+            const avant = etat.materiel.find(m => m.id === action.id);
+            if (!avant) throw refus('Ce matériel n\'est plus dans la liste.');
+            const m = champsMateriel(action.champs || {}, avant);
+            if (!m.materiel) throw refus('Indiquez le matériel.');
+            if (etat.materiel.some(x => x.id !== avant.id && x.materiel.toLowerCase() === m.materiel.toLowerCase())) throw refus('Ce matériel est déjà dans la liste.');
+            return { ...etat, materiel: etat.materiel.map(x => (x.id === avant.id ? m : x)) };
+        }
+
+        case 'materiel-supprimer': {
+            if (!etat.materiel.some(m => m.id === action.id)) throw refus('Ce matériel n\'est plus dans la liste.');
+            return { ...etat, materiel: etat.materiel.filter(m => m.id !== action.id) };
         }
 
         case 'charge-supprimer': {

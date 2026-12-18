@@ -57,7 +57,7 @@ const demanderTexte = (texte, options = {}) => new Promise(resolve => ouvrirDial
 const Dialogues = () => {
     const [d, setD] = useState(null);
     const [valeur, setValeur] = useState('');
-    useEffect(() => { ouvrirDialogue = (x) => { setValeur(''); setD(x); }; return () => { ouvrirDialogue = null; }; }, []);
+    useEffect(() => { ouvrirDialogue = (x) => { setValeur(x.valeur || ''); setD(x); }; return () => { ouvrirDialogue = null; }; }, []);
     const finir = useCallback((reponse) => { d.resolve(reponse); setD(null); }, [d]);
     useEffect(() => {
         if (!d) return undefined;

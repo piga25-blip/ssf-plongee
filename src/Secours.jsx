@@ -4,6 +4,8 @@ const ONGLETS = [
     ['equipes', '🌊 Équipes plongée'],
     ['gaz', '🧪 Bouteilles et gaz'],
     ['charges', '📦 Charges'],
+    ['materiel', '🧰 Matériel'],
+    ['caissons', '🏥 Caissons'],
     ['mc', '📋 Main courante plongée'],
 ];
 
@@ -82,6 +84,8 @@ const Secours = ({ id, onRetour, montrer }) => {
             {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} equipesPC={liaison && liaison.actif && liaison.secoursId === id ? liaison.equipesPC : []} />}
             {fenetreLiaison && <FenetreLiaison liaison={liaison} secoursId={id} nomSecours={s.nom} montrer={montrer} onChange={setLiaison} onFermer={() => setFenetreLiaison(false)} />}
             {onglet === 'charges' && <Charges etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'materiel' && <Materiel etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'caissons' && <Caissons agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'mc' && <MainCourante etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
 
             {infos && (

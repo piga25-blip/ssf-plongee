@@ -17,7 +17,7 @@ fichier permanent des plongeurs gardé d'un secours à l'autre.
 | 3 | Charges (SSF 086) : n°, description, destination, action, entrée, sur objectif, sortie ; blocs prêts seulement, bloqués jusqu'à la sortie | fait |
 | 4 | Équipes (SSF 087) : composition, chef d'équipe, bouteilles et kits, contrôle du matériel, entrée, sortie estimée et alerte de retard, sortie (intervalle de surface) | fait |
 | 5 | Liaison avec le PC (lignes Plongée, équipes du PC) | fait |
-| 6 | Matériel commun (SSF 088), caissons (SSF 079) | à faire |
+| 6 | Matériel commun (SSF 088), caissons (SSF 079) | fait |
 | 7 | Essais avec l'Application SSF, installateur, mise à jour, notice, films | à faire |
 
 ## Organisation
@@ -48,3 +48,10 @@ Aucun calcul de décompression.
 - Code : `serveur/liaison.js` (réglages dans `liaison.json` du dossier des données), écran `src/Liaison.jsx`.
 - Essais : `tests/verif-liaison.js` et `tests/verif-liaison-ecran.js` font tourner le vrai serveur de l'Application SSF (dossier voisin `..\SSF`, ou `SSF_APPLI`).
 - Essai à la main sur un seul ordinateur : `Essai liaison - Application SSF.cmd` lance l'Application SSF du dossier E:\Projets\SSF avec ses propres données (`essai-pc`), à côté de la version installée.
+
+## Matériel commun et caissons (lot 6)
+
+- Onglet « 🧰 Matériel » (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire, modifiables sur place. La **liste type** (la malle plongée) est gardée sur le poste (`materiel-type.json`) : « 📤 Enregistrer comme liste type », puis « 📥 Reprendre la liste type » dans un autre secours (sans doublon).
+- « 🏥 Caissons » (SSF 079), depuis l'accueil ou dans un secours : annuaire gardé sur le poste (`caissons.json`). Au départ, la liste SSF 079 du 09/12/2017 (`serveur/caissons-2017.json`, 17 caissons, sans les noms des médecins ni leurs mails personnels), chaque caisson « non vérifié ». « ✓ Vérifié », « Modifier », « + Ajouter » et « ✕ » gardent la date et le nom ; un caisson vérifié il y a plus d'un an est de nouveau signalé « à vérifier ».
+- Dans un secours, « 📞 Noter un appel » écrit une ligne Incident (« Appel au caisson hyperbare de … : … »), envoyée au PC.
+- Rappel affiché : en cas d'accident, alerter le 15 (SAMU), qui oriente vers le caisson.

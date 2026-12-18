@@ -1,5 +1,5 @@
 // Accueil : liste des secours de ce poste, nouveau secours, import, fichier des plongeurs
-const Accueil = ({ onOuvrir, onFichier, montrer, version }) => {
+const Accueil = ({ onOuvrir, onFichier, onCaissons, montrer, version }) => {
     const [liste, setListe] = useState(null);
     const [nouveau, setNouveau] = useState(null);
     const champFichier = useRef(null);
@@ -45,6 +45,7 @@ const Accueil = ({ onOuvrir, onFichier, montrer, version }) => {
                 </div>
                 <div className="boutons">
                     <button type="button" className="btn" onClick={onFichier}>📇 Fichier des plongeurs</button>
+                    <button type="button" className="btn" onClick={onCaissons}>🏥 Caissons hyperbares</button>
                     <button type="button" className="btn" onClick={() => champFichier.current.click()}>⬆ Importer un secours</button>
                     <input ref={champFichier} type="file" accept=".json,application/json" hidden onChange={importer} />
                     <button type="button" className="btn principal" onClick={() => setNouveau({ nom: '', commune: '', dateDebut: new Date().toISOString().slice(0, 10), gestionnaire: localStorage.getItem('ssf_plongee_gestionnaire') || '' })}>+ Nouveau secours</button>

@@ -284,6 +284,53 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.locator('td', { hasText: /^Équipe PL 2 : fin de plongée à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
         });
 
+        await ok('matériel (SSF 088) : saisie, cases, liste type', async () => {
+            await page.getByRole('tab', { name: '🧰 Matériel' }).click();
+            await page.getByLabel('Nouveau matériel', { exact: true }).fill('Dévidoir 50 m');
+            await page.getByLabel('Quantité du nouveau matériel').fill('3');
+            await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+            await page.getByLabel('Nouveau matériel', { exact: true }).fill('Kit de secours');
+            await page.getByLabel('Nouveau matériel', { exact: true }).press('Enter');
+            await page.getByLabel('Kit de secours vérifié', { exact: true }).waitFor();
+            // Le curseur revient dans la case « Nouveau matériel » : on peut enchaîner au clavier
+            assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Nouveau matériel');
+            await page.getByRole('group', { name: 'Dévidoir 50 m au PC' }).getByRole('button', { name: 'o' }).click();
+            await page.getByRole('group', { name: 'Dévidoir 50 m au PC' }).getByRole('button', { name: 'o', pressed: true }).waitFor();
+            await page.getByLabel('Dévidoir 50 m vérifié', { exact: true }).check();
+            await page.getByLabel('Quantité de Dévidoir 50 m').fill('4');
+            await page.getByLabel('Commentaire sur Dévidoir 50 m').click(); // quitter la case enregistre
+            await page.getByText(/2.*matériels · .*1.*vérifié · .*1.*au PC/).waitFor();
+            await page.getByRole('button', { name: '📤 Enregistrer comme liste type' }).click();
+            await repondre('Enregistrer la liste type');
+            await page.getByRole('button', { name: '📥 Reprendre la liste type (2)' }).click();
+            await page.getByText('Toute la liste type est déjà sur la fiche.').waitFor();
+            await photo('14-materiel');
+            const t = JSON.parse(fs.readFileSync(path.join(donnees, 'materiel-type.json'), 'utf8'));
+            assert.deepStrictEqual(t.articles.map(x => [x.materiel, x.quantite]), [['Dévidoir 50 m', '4'], ['Kit de secours', '']]);
+        });
+
+        await ok('caissons (SSF 079) : annuaire, appel noté dans la main courante, vérification', async () => {
+            await page.getByRole('tab', { name: '🏥 Caissons' }).click();
+            await page.getByText(/17 caissons sur 17 à vérifier/).waitFor();
+            assert.strictEqual(await page.locator('.carte-caisson').count(), 17);
+            await page.getByLabel('Chercher un caisson').fill('besan');
+            assert.strictEqual(await page.locator('.carte-caisson').count(), 1);
+            const carte = page.locator('.carte-caisson', { hasText: 'BESANÇON' });
+            await carte.getByRole('button', { name: '📞 Noter un appel' }).click();
+            await page.getByRole('alertdialog').getByLabel('Ce qui a été dit (réponse, place, délai…)').fill('caisson disponible, arrivée prévue 18h');
+            await repondre('Noter dans la main courante');
+            await carte.getByRole('button', { name: '✓ Vérifié' }).click();
+            assert.strictEqual(await page.getByRole('alertdialog').getByLabel('Votre nom').inputValue(), 'Jean Dupont');
+            await repondre('Vérifié');
+            await carte.getByText(/Vérifié le .* par Jean Dupont/).waitFor();
+            await page.getByLabel('Chercher un caisson').fill('');
+            await page.getByText(/16 caissons sur 17 à vérifier/).waitFor();
+            await photo('15-caissons');
+            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            const ligne = page.locator('tr', { hasText: 'Appel au caisson hyperbare de BESANÇON (C.H.R.U. Jean Minjoz) : caisson disponible, arrivée prévue 18h' });
+            assert.ok((await ligne.innerText()).includes('À envoyer au PC'));
+        });
+
         await ok('clôture puis réouverture', async () => {
             await page.getByRole('button', { name: 'Clôturer' }).click();
             await repondre('Clôturer');
@@ -305,6 +352,10 @@ const SORTIE = path.join(__dirname, 'sortie');
         });
 
         assert.deepStrictEqual(erreurs, [], 'erreurs dans la page');
+    } catch (e) {
+        await photo('echec').catch(() => {});
+        if (erreurs.length) console.error('Erreurs de la page :', erreurs);
+        throw e;
     } finally {
         await app.close();
         fs.rmSync(donnees, { recursive: true, force: true });

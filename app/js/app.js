@@ -154,6 +154,22 @@ const api = {
     nom
   }),
   importer: contenu => appel('POST', 'secours/importer', contenu),
+  caissons: () => appel('GET', 'caissons'),
+  enregistrerCaisson: (id, champs, par) => appel('POST', 'caissons', {
+    id,
+    champs,
+    par
+  }),
+  verifierCaisson: (id, par) => appel('POST', `caissons/${encodeURIComponent(id)}/verifier`, {
+    par
+  }),
+  supprimerCaisson: (id, par) => appel('POST', `caissons/${encodeURIComponent(id)}/supprimer`, {
+    par
+  }),
+  materielType: () => appel('GET', 'materiel-type'),
+  enregistrerMaterielType: articles => appel('POST', 'materiel-type', {
+    articles
+  }),
   liaison: () => appel('GET', 'liaison'),
   connecterLiaison: reglages => appel('POST', 'liaison', reglages),
   arreterLiaison: () => appel('POST', 'liaison/arreter', {}),
@@ -271,7 +287,7 @@ const Dialogues = () => {
   const [valeur, setValeur] = useState('');
   useEffect(() => {
     ouvrirDialogue = x => {
-      setValeur('');
+      setValeur(x.valeur || '');
       setD(x);
     };
     return () => {
@@ -3007,6 +3023,432 @@ const Equipes = ({
     className: "aide"
   }, "L'intervalle de surface de chaque plongeur de l'\xE9quipe d\xE9marre \xE0 cette heure.")));
 };
+// ---- Materiel.jsx
+// Matériel commun (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire.
+// La liste type (la malle plongée) est gardée sur ce poste et reprise d'un secours à l'autre.
+
+// Choix o / n de l'imprimé : un second clic sur le même choix l'efface
+const OuiNon = ({
+  valeur,
+  onChange,
+  disabled,
+  nom
+}) => /*#__PURE__*/React.createElement("span", {
+  className: "oui-non",
+  role: "group",
+  "aria-label": nom
+}, ['o', 'n'].map(v => /*#__PURE__*/React.createElement("button", {
+  key: v,
+  type: "button",
+  className: 'btn petit' + (valeur === v ? ' actif' : ''),
+  "aria-pressed": valeur === v,
+  disabled: disabled,
+  onClick: () => onChange(valeur === v ? '' : v)
+}, v)));
+
+// Une ligne de la fiche, modifiable sur place (enregistrée en quittant la case)
+const LigneMateriel = ({
+  m,
+  agir,
+  montrer,
+  verrouille
+}) => {
+  const [t, setT] = useState(m);
+  // Nouvelle version de la ligne reçue du serveur : une case en cours de frappe (différente de la
+  // version précédente) garde ce qui est tapé
+  const precedent = useRef(m);
+  useEffect(() => {
+    const avant = precedent.current;
+    precedent.current = m;
+    setT(x => Object.fromEntries(Object.keys(m).map(k => [k, ['materiel', 'quantite', 'commentaire'].includes(k) && x[k] !== avant[k] ? x[k] : m[k]])));
+  }, [m]);
+  const changer = champs => agir({
+    type: 'materiel-modifier',
+    id: m.id,
+    champs
+  }).catch(e => {
+    montrer(e.message, 'erreur');
+    setT(m);
+  });
+  const quitter = k => {
+    if (t[k] !== m[k]) changer({
+      [k]: t[k]
+    });
+  };
+  const supprimer = async () => {
+    if (!(await confirmer(`Enlever « ${m.materiel} » de la fiche matériel ?`, {
+      bouton: 'Enlever',
+      danger: true
+    }))) return;
+    agir({
+      type: 'materiel-supprimer',
+      id: m.id
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  return /*#__PURE__*/React.createElement("tr", {
+    className: m.verifie ? 'verifie' : ''
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: !!t.verifie,
+    disabled: verrouille,
+    "aria-label": `${m.materiel} vérifié`,
+    onChange: e => {
+      setT({
+        ...t,
+        verifie: e.target.checked
+      });
+      changer({
+        verifie: e.target.checked
+      });
+    }
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    value: t.materiel,
+    disabled: verrouille,
+    "aria-label": "Mat\xE9riel",
+    onChange: e => setT({
+      ...t,
+      materiel: e.target.value
+    }),
+    onBlur: () => quitter('materiel')
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    className: "court",
+    value: t.quantite,
+    disabled: verrouille,
+    "aria-label": `Quantité de ${m.materiel}`,
+    onChange: e => setT({
+      ...t,
+      quantite: e.target.value
+    }),
+    onBlur: () => quitter('quantite')
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(OuiNon, {
+    nom: `${m.materiel} au PC`,
+    valeur: m.auPC,
+    disabled: verrouille,
+    onChange: v => changer({
+      auPC: v
+    })
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "imprime-seulement"
+  }, m.auPC)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(OuiNon, {
+    nom: `${m.materiel} sur site`,
+    valeur: m.surSite,
+    disabled: verrouille,
+    onChange: v => changer({
+      surSite: v
+    })
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "imprime-seulement"
+  }, m.surSite)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    value: t.commentaire,
+    disabled: verrouille,
+    "aria-label": `Commentaire sur ${m.materiel}`,
+    onChange: e => setT({
+      ...t,
+      commentaire: e.target.value
+    }),
+    onBlur: () => quitter('commentaire')
+  })), /*#__PURE__*/React.createElement("td", {
+    className: "non-imprime"
+  }, !verrouille && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn discret petit",
+    "aria-label": `Enlever ${m.materiel}`,
+    onClick: supprimer
+  }, "\u2715")));
+};
+const Materiel = ({
+  etat,
+  agir,
+  montrer,
+  verrouille
+}) => {
+  const materiel = etat.materiel || [];
+  const [type, setType] = useState(null);
+  const [nouveau, setNouveau] = useState({
+    materiel: '',
+    quantite: '',
+    commentaire: ''
+  });
+  const champNouveau = useRef(null);
+  useEffect(() => {
+    api.materielType().then(setType).catch(() => {});
+  }, []);
+  const ajouter = e => {
+    e.preventDefault();
+    if (!nouveau.materiel.trim()) return;
+    // Case vidée tout de suite : on peut taper le matériel suivant sans attendre ; rendue si refus
+    const saisi = nouveau;
+    setNouveau({
+      materiel: '',
+      quantite: '',
+      commentaire: ''
+    });
+    if (champNouveau.current) champNouveau.current.focus();
+    agir({
+      type: 'materiel-ajouter',
+      lignes: [saisi]
+    }).catch(er => {
+      montrer(er.message, 'erreur');
+      setNouveau(n => n.materiel || n.quantite || n.commentaire ? n : saisi);
+    });
+  };
+  const reprendreType = () => {
+    const avant = materiel.length;
+    agir({
+      type: 'materiel-ajouter',
+      lignes: type.articles
+    }).then(r => montrer(`${r.materiel.length - avant} matériel${r.materiel.length - avant > 1 ? 's' : ''} repris de la liste type`)).catch(er => montrer(er.message === 'Ce matériel est déjà dans la liste.' ? 'Toute la liste type est déjà sur la fiche.' : er.message, 'erreur'));
+  };
+  const enregistrerType = async () => {
+    const n = type ? type.articles.length : 0;
+    if (!(await confirmer(`Enregistrer ces ${materiel.length} matériels comme liste type de ce poste ?\n${n ? `Elle remplace la liste type actuelle (${n} matériels). ` : ''}Seuls le matériel, la quantité et le commentaire sont gardés.`, {
+      bouton: 'Enregistrer la liste type'
+    }))) return;
+    api.enregistrerMaterielType(materiel).then(t => {
+      setType(t);
+      montrer('Liste type enregistrée');
+    }).catch(er => montrer(er.message, 'erreur'));
+  };
+  const nb = f => materiel.filter(f).length;
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "barre-outils non-imprime"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, materiel.length), " mat\xE9riel", materiel.length > 1 ? 's' : '', " \xB7 ", /*#__PURE__*/React.createElement("strong", null, nb(m => m.verifie)), " v\xE9rifi\xE9", nb(m => m.verifie) > 1 ? 's' : '', " \xB7 ", /*#__PURE__*/React.createElement("strong", null, nb(m => m.auPC === 'o')), " au PC \xB7 ", /*#__PURE__*/React.createElement("strong", null, nb(m => m.surSite === 'o')), " sur site"), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), !verrouille && type && type.articles.length > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: reprendreType
+  }, "\uD83D\uDCE5 Reprendre la liste type (", type.articles.length, ")"), materiel.length > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: enregistrerType
+  }, "\uD83D\uDCE4 Enregistrer comme liste type")), /*#__PURE__*/React.createElement("h2", {
+    className: "imprime-seulement"
+  }, "Fiche de gestion du mat\xE9riel (SSF 088) \u2014 ", etat.secours.nom), materiel.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "vide non-imprime"
+  }, "Aucun mat\xE9riel. Saisissez le mat\xE9riel commun ci-dessous", type && type.articles.length ? ', ou reprenez la liste type de ce poste' : '', "."), /*#__PURE__*/React.createElement("table", {
+    className: "tableau materiel"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "\u2714"), /*#__PURE__*/React.createElement("th", null, "Mat\xE9riel"), /*#__PURE__*/React.createElement("th", null, "Qt\xE9"), /*#__PURE__*/React.createElement("th", null, "Au PC (o/n)"), /*#__PURE__*/React.createElement("th", null, "Sur site (o/n)"), /*#__PURE__*/React.createElement("th", null, "Commentaire"), /*#__PURE__*/React.createElement("th", {
+    className: "non-imprime"
+  }))), /*#__PURE__*/React.createElement("tbody", null, materiel.map(m => /*#__PURE__*/React.createElement(LigneMateriel, {
+    key: m.id,
+    m: m,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
+  })))), !verrouille && /*#__PURE__*/React.createElement("form", {
+    className: "ajout-materiel non-imprime",
+    onSubmit: ajouter
+  }, /*#__PURE__*/React.createElement("input", {
+    ref: champNouveau,
+    value: nouveau.materiel,
+    onChange: e => setNouveau({
+      ...nouveau,
+      materiel: e.target.value
+    }),
+    placeholder: "Mat\xE9riel (ex. : d\xE9vidoir 50 m)",
+    "aria-label": "Nouveau mat\xE9riel"
+  }), /*#__PURE__*/React.createElement("input", {
+    className: "court",
+    value: nouveau.quantite,
+    onChange: e => setNouveau({
+      ...nouveau,
+      quantite: e.target.value
+    }),
+    placeholder: "Qt\xE9",
+    "aria-label": "Quantit\xE9 du nouveau mat\xE9riel"
+  }), /*#__PURE__*/React.createElement("input", {
+    value: nouveau.commentaire,
+    onChange: e => setNouveau({
+      ...nouveau,
+      commentaire: e.target.value
+    }),
+    placeholder: "Commentaire",
+    "aria-label": "Commentaire du nouveau mat\xE9riel"
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    className: "btn principal",
+    disabled: !nouveau.materiel.trim()
+  }, "Ajouter")));
+};
+// ---- Caissons.jsx
+// Annuaire des caissons hyperbares (SSF 079), gardé sur ce poste d'un secours à l'autre.
+// Au départ : la liste SSF 079 du 09/12/2017, chaque caisson « non vérifié ». Toute modification ou
+// vérification garde la date et le nom de celui qui l'a faite. Dans un secours, « Noter un appel »
+// écrit une ligne Incident dans la main courante plongée (envoyée au PC).
+
+const VERIFICATION_PERIMEE_MS = 365 * 24 * 3600 * 1000;
+const CHAMPS_FICHE_CAISSON = [['ville', 'Ville'], ['region', 'Région'], ['etablissement', 'Établissement'], ['service', 'Service'], ['adresse', 'Adresse'], ['telephones', 'Téléphones'], ['mail', 'Mail'], ['horaires', 'Horaires et astreinte'], ['remarque', 'Remarque']];
+const nomVerificateur = () => localStorage.getItem('ssf_plongee_gestionnaire') || '';
+const Caissons = ({
+  montrer,
+  agir,
+  verrouille,
+  onRetour
+}) => {
+  const [annuaire, setAnnuaire] = useState(null);
+  const [recherche, setRecherche] = useState('');
+  const [fiche, setFiche] = useState(null); // { id?, ...champs }
+  const maintenant = Date.now();
+  useEffect(() => {
+    api.caissons().then(setAnnuaire).catch(e => montrer(e.message, 'erreur'));
+  }, [montrer]);
+  if (!annuaire) return /*#__PURE__*/React.createElement("p", null, "Chargement\u2026");
+  const demanderNom = (texte, bouton) => demanderTexte(texte, {
+    label: 'Votre nom',
+    bouton,
+    valeur: nomVerificateur()
+  });
+  const verifier = async c => {
+    const par = await demanderNom(`Caisson de ${c.ville} vérifié (téléphones, horaires, adresse) ?\nVotre nom et la date sont gardés dans l'annuaire.`, 'Vérifié');
+    if (par) api.verifierCaisson(c.id, par).then(a => {
+      setAnnuaire(a);
+      montrer('Caisson marqué vérifié');
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const supprimer = async c => {
+    const par = await demanderTexte(`Enlever le caisson de ${c.ville} (${c.etablissement}) de l'annuaire ?\nPar exemple s'il a fermé.`, {
+      label: 'Votre nom',
+      bouton: 'Enlever',
+      danger: true,
+      valeur: nomVerificateur()
+    });
+    if (par) api.supprimerCaisson(c.id, par).then(a => {
+      setAnnuaire(a);
+      montrer('Caisson enlevé');
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const enregistrer = async () => {
+    const {
+      id,
+      ...champs
+    } = fiche;
+    const par = await demanderNom(id ? 'Enregistrer ces changements ?\nLe caisson sera noté vérifié à votre nom.' : 'Ajouter ce caisson ?', 'Enregistrer');
+    if (par) api.enregistrerCaisson(id, champs, par).then(a => {
+      setAnnuaire(a);
+      setFiche(null);
+      montrer('Annuaire mis à jour');
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const noterAppel = async c => {
+    const texte = await demanderTexte(`Appel au caisson de ${c.ville} (${c.etablissement})`, {
+      label: 'Ce qui a été dit (réponse, place, délai…)',
+      bouton: 'Noter dans la main courante'
+    });
+    if (texte) agir({
+      type: 'mc-ajouter',
+      categorie: 'Incident',
+      texte: `Appel au caisson hyperbare de ${c.ville} (${c.etablissement}) : ${texte}`
+    }).then(() => montrer('Appel noté dans la main courante (envoyé au PC)')).catch(e => montrer(e.message, 'erreur'));
+  };
+  const mot = recherche.trim().toLowerCase();
+  const visibles = annuaire.caissons.filter(c => !mot || [c.ville, c.region, c.etablissement, c.adresse].join(' ').toLowerCase().includes(mot));
+  const regions = [...new Set(visibles.map(c => c.region || 'Autres'))];
+  const aVerifier = annuaire.caissons.filter(c => !c.verifieLe || maintenant - new Date(c.verifieLe) > VERIFICATION_PERIMEE_MS).length;
+  return /*#__PURE__*/React.createElement("div", {
+    className: onRetour ? 'page' : ''
+  }, onRetour && /*#__PURE__*/React.createElement("div", {
+    className: "page-entete non-imprime"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "\uD83C\uDFE5 Caissons hyperbares (SSF 079)")), /*#__PURE__*/React.createElement("div", {
+    className: "boutons"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: onRetour
+  }, "\u2190 Accueil"))), /*#__PURE__*/React.createElement("h2", {
+    className: "imprime-seulement"
+  }, "Liste des caissons hyperbares (SSF 079)"), /*#__PURE__*/React.createElement("p", {
+    className: "alerte-caisson"
+  }, "Accident de plong\xE9e : alerter le 15 (SAMU), qui oriente vers le caisson. Cet annuaire sert \xE0 joindre le caisson une fois le choix fait."), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Liste de d\xE9part : ", annuaire.source, ".", annuaire.majLe ? /*#__PURE__*/React.createElement(React.Fragment, null, " Derni\xE8re mise \xE0 jour de l'annuaire : ", /*#__PURE__*/React.createElement("strong", null, dateCourte(annuaire.majLe)), " par ", /*#__PURE__*/React.createElement("strong", null, annuaire.majPar), ".") : ' Jamais mise à jour sur ce poste.', " ", annuaire.outreMer), aVerifier > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "avertissement"
+  }, "\u26A0 ", aVerifier, " caisson", aVerifier > 1 ? 's' : '', " sur ", annuaire.caissons.length, " \xE0 v\xE9rifier (jamais v\xE9rifi\xE9", aVerifier > 1 ? 's' : '', " ou v\xE9rifi\xE9", aVerifier > 1 ? 's' : '', " il y a plus d'un an) : appelez, corrigez si besoin, puis \xAB \u2713 V\xE9rifi\xE9 \xBB."), /*#__PURE__*/React.createElement("div", {
+    className: "barre-outils non-imprime"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: recherche,
+    onChange: e => setRecherche(e.target.value),
+    placeholder: "Ville, r\xE9gion, \xE9tablissement\u2026",
+    "aria-label": "Chercher un caisson"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn principal",
+    onClick: () => setFiche(Object.fromEntries(CHAMPS_FICHE_CAISSON.map(([k]) => [k, ''])))
+  }, "+ Ajouter un caisson")), visibles.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucun caisson ne correspond."), regions.map(r => /*#__PURE__*/React.createElement("section", {
+    key: r
+  }, /*#__PURE__*/React.createElement("h3", null, r), /*#__PURE__*/React.createElement("div", {
+    className: "cartes"
+  }, visibles.filter(c => (c.region || 'Autres') === r).map(c => {
+    const perime = !c.verifieLe || maintenant - new Date(c.verifieLe) > VERIFICATION_PERIMEE_MS;
+    return /*#__PURE__*/React.createElement("div", {
+      key: c.id,
+      className: 'carte-caisson' + (perime ? ' a-verifier' : '')
+    }, /*#__PURE__*/React.createElement("h4", null, c.ville), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, c.etablissement), c.service && /*#__PURE__*/React.createElement(React.Fragment, null, " \u2014 ", c.service)), /*#__PURE__*/React.createElement("div", {
+      className: "telephones"
+    }, "\uD83D\uDCDE ", c.telephones), c.horaires && /*#__PURE__*/React.createElement("div", {
+      className: "aide"
+    }, c.horaires), c.adresse && /*#__PURE__*/React.createElement("div", {
+      className: "aide"
+    }, c.adresse), c.mail && /*#__PURE__*/React.createElement("div", {
+      className: "aide"
+    }, "\u2709 ", c.mail), c.remarque && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("em", null, c.remarque)), /*#__PURE__*/React.createElement("div", {
+      className: "aide"
+    }, c.verifieLe ? /*#__PURE__*/React.createElement(React.Fragment, null, "V\xE9rifi\xE9 le ", dateCourte(c.verifieLe), " par ", c.verifiePar, perime && ' — à revérifier') : /*#__PURE__*/React.createElement("span", {
+      className: "alerte"
+    }, "Non v\xE9rifi\xE9 depuis la liste du ", dateCourte(annuaire.dateSource))), /*#__PURE__*/React.createElement("div", {
+      className: "boutons non-imprime"
+    }, agir && !verrouille && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit principal",
+      onClick: () => noterAppel(c)
+    }, "\uD83D\uDCDE Noter un appel"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => verifier(c)
+    }, "\u2713 V\xE9rifi\xE9"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => setFiche({
+        ...c
+      })
+    }, "Modifier"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      "aria-label": `Enlever le caisson de ${c.ville}`,
+      onClick: () => supprimer(c)
+    }, "\u2715")));
+  })))), fiche && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: fiche.id ? `Caisson de ${fiche.ville}` : 'Nouveau caisson',
+    onFermer: () => setFiche(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setFiche(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrer
+    }, "Enregistrer"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, CHAMPS_FICHE_CAISSON.map(([k, l]) => /*#__PURE__*/React.createElement(Champ, {
+    key: k,
+    label: l,
+    large: ['adresse', 'telephones', 'horaires', 'remarque'].includes(k)
+  }, /*#__PURE__*/React.createElement("input", {
+    value: fiche[k] || '',
+    onChange: e => setFiche({
+      ...fiche,
+      [k]: e.target.value
+    }),
+    autoFocus: k === 'ville'
+  }))))));
+};
 // ---- Liaison.jsx
 // Liaison avec le PC (lot 5) : bouton d'état dans l'en-tête du secours et fenêtre de réglage.
 // Les lignes Équipes, Gaz, Charges et Incident partent seules vers la main courante du PC
@@ -3127,7 +3569,7 @@ const FenetreLiaison = ({
 };
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes plongée'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
+const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes plongée'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['materiel', '🧰 Matériel'], ['caissons', '🏥 Caissons'], ['mc', '📋 Main courante plongée']];
 const Secours = ({
   id,
   onRetour,
@@ -3298,6 +3740,15 @@ const Secours = ({
     agir: agir,
     montrer: montrer,
     verrouille: verrouille
+  }), onglet === 'materiel' && /*#__PURE__*/React.createElement(Materiel, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
+  }), onglet === 'caissons' && /*#__PURE__*/React.createElement(Caissons, {
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
   }), onglet === 'mc' && /*#__PURE__*/React.createElement(MainCourante, {
     etat: etat,
     agir: agir,
@@ -3366,6 +3817,7 @@ const Secours = ({
 const Accueil = ({
   onOuvrir,
   onFichier,
+  onCaissons,
   montrer,
   version
 }) => {
@@ -3422,6 +3874,10 @@ const Accueil = ({
     className: "btn",
     onClick: onFichier
   }, "\uD83D\uDCC7 Fichier des plongeurs"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: onCaissons
+  }, "\uD83C\uDFE5 Caissons hyperbares"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn",
     onClick: () => champFichier.current.click()
@@ -3529,7 +3985,13 @@ const App = () => {
     }),
     onFichier: () => setVue({
       page: 'fichier'
+    }),
+    onCaissons: () => setVue({
+      page: 'caissons'
     })
+  }), vue.page === 'caissons' && /*#__PURE__*/React.createElement(Caissons, {
+    montrer: montrer,
+    onRetour: accueil
   }), vue.page === 'fichier' && /*#__PURE__*/React.createElement(FichierPlongeurs, {
     montrer: montrer,
     onRetour: accueil

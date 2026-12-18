@@ -17,7 +17,8 @@ const App = () => {
     const accueil = useCallback(() => setVue({ page: 'accueil' }), []);
     return (
         <>
-            {vue.page === 'accueil' && <Accueil version={version} montrer={montrer} onOuvrir={id => setVue({ page: 'secours', id })} onFichier={() => setVue({ page: 'fichier' })} />}
+            {vue.page === 'accueil' && <Accueil version={version} montrer={montrer} onOuvrir={id => setVue({ page: 'secours', id })} onFichier={() => setVue({ page: 'fichier' })} onCaissons={() => setVue({ page: 'caissons' })} />}
+            {vue.page === 'caissons' && <Caissons montrer={montrer} onRetour={accueil} />}
             {vue.page === 'fichier' && <FichierPlongeurs montrer={montrer} onRetour={accueil} />}
             {vue.page === 'secours' && <Secours key={vue.id} id={vue.id} montrer={montrer} onRetour={accueil} />}
             <Dialogues />
