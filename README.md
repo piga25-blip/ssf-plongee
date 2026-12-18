@@ -45,6 +45,7 @@ Aucun calcul de décompression.
 - Identifiant fixe `plongee-<secours>-<PLG-nnn>` : une ligne reçue deux fois n'est gardée qu'une fois ; une correction corrige la ligne reçue (MC/MODIFIER, ancien texte gardé).
 - Hors de portée : les lignes attendent (« n lignes en attente ») et partent au retour du PC.
 - Les équipes du PC sont reçues : le n° d'équipe PL de la fiche 087 se choisit dans leur liste.
+- Les sauveteurs **sur site** au PC (arrivés et pas repartis) sont reçus avec leurs spécialités : onglet « 📡 Arrivés au PC » de la fenêtre « Ajouter un plongeur ou un porteur », case « Plongeurs seulement » (spécialité « Plongeur », venue de la base nationale), plusieurs personnes cochées d'un coup. Une personne déjà au fichier des plongeurs (même nom et prénom) y est reprise avec sa fiche ; l'identifiant du PC est gardé (idPC) pour ne pas l'inscrire deux fois.
 - Code : `serveur/liaison.js` (réglages dans `liaison.json` du dossier des données), écran `src/Liaison.jsx`.
 - Essais : `tests/verif-liaison.js` et `tests/verif-liaison-ecran.js` font tourner le vrai serveur de l'Application SSF (dossier voisin `..\SSF`, ou `SSF_APPLI`).
 - Essai à la main sur un seul ordinateur : `Essai liaison - Application SSF.cmd` lance l'Application SSF du dossier E:\Projets\SSF avec ses propres données (`essai-pc`), à côté de la version installée.

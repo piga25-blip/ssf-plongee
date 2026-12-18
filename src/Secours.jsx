@@ -79,7 +79,9 @@ const Secours = ({ id, onRetour, montrer }) => {
             <div className="onglets non-imprime" role="tablist">
                 {ONGLETS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}>{l}</button>)}
             </div>
-            {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille}
+                sauveteursPC={liaison && liaison.actif && liaison.secoursId === id && liaison.statut === 'connectee' ? liaison.sauveteursPC : null}
+                onActualiserPC={() => api.actualiserLiaison().then(setLiaison).then(() => setTimeout(() => api.liaison().then(setLiaison), 800)).catch(e => montrer(e.message, 'erreur'))} />}
             {onglet === 'gaz' && <Gaz etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} equipesPC={liaison && liaison.actif && liaison.secoursId === id ? liaison.equipesPC : []} />}
             {fenetreLiaison && <FenetreLiaison liaison={liaison} secoursId={id} nomSecours={s.nom} montrer={montrer} onChange={setLiaison} onFermer={() => setFenetreLiaison(false)} />}

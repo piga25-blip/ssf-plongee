@@ -92,6 +92,7 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
             if (m === 'POST' && !id) { liaison.demarrer(await lireCorps(req)); return envoyerJSON(res, 200, liaison.etat()); }
             if (m === 'POST' && id === 'arreter') { liaison.arreter(); return envoyerJSON(res, 200, liaison.etat()); }
             if (m === 'POST' && id === 'reessayer') { liaison.reessayer(); return envoyerJSON(res, 200, liaison.etat()); }
+            if (m === 'POST' && id === 'actualiser') { liaison.actualiser(); return envoyerJSON(res, 200, liaison.etat()); }
         }
 
         if (ressource === 'caissons') {

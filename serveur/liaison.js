@@ -9,7 +9,9 @@
 // - ligne déjà reçue puis corrigée → MC/MODIFIER de la ligne reçue (le PC garde l'ancien texte).
 // Les lignes ne portent ni équipe ni point phone : elles n'entrent jamais dans la progression des
 // équipes du PC. Hors de portée, les lignes attendent et partent au retour de la connexion.
-// Le PC envoie aussi son état : on en garde la liste de ses équipes (n° d'équipe PL = n° du PC).
+// Le PC envoie aussi son état : on en garde la liste de ses équipes (n° d'équipe PL = n° du PC) et
+// celle des sauveteurs sur site (arrivés et pas repartis), avec leurs spécialités (« Plongeur »…),
+// tenues à jour avec les actions reçues du PC.
 //
 // Réglages (liaison.json dans le dossier des données) : { adresse, code, secoursId, actif, idPoste }.
 
@@ -33,6 +35,15 @@ const lireAdresse = (texte) => {
 const numeroEquipe = (t) => {
     const m = String(t.name || '').match(/\d+/) || String(t.id || '').match(/\d+/);
     return m ? Number(m[0]) : null;
+};
+
+// « DUPONT Jean-Marc » → { nom: 'DUPONT', prenom: 'Jean-Marc' } (noms en majuscules d'abord, comme au PC)
+const decouperNom = (nomComplet) => {
+    const mots = String(nomComplet || '').trim().split(/\s+/).filter(Boolean);
+    const i = mots.findIndex(m => m !== m.toUpperCase() || !/\p{L}/u.test(m));
+    const n = i <= 0 ? (i === 0 ? 0 : mots.length) : i;
+    if (n === 0 || n === mots.length) return { nom: mots.slice(0, Math.max(1, mots.length - 1)).join(' ').toUpperCase(), prenom: mots.length > 1 ? mots[mots.length - 1] : '' };
+    return { nom: mots.slice(0, n).join(' '), prenom: mots.slice(n).join(' ') };
 };
 
 const heureCourte = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -64,6 +75,8 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
     let role = null;             // saisie | consultation (choisi sur le PC)
     let secoursPC = null;        // nom du secours ouvert au PC
     let equipesPC = [];          // [{ id, numero, nom, mission, active }]
+    let annuairePC = new Map();  // id → { name, role, SSF } (liste des sauveteurs du PC)
+    let surSite = new Set();     // ids des sauveteurs arrivés et pas repartis
     let enCours = null;          // { ref, numero, texte, minuterie }
     let refusLignes = {};        // numéro PLG → raison du refus par le PC
     let minuterieReconnexion = null;
@@ -73,11 +86,31 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
     const lireEquipes = (donnees) => {
         equipesPC = ((donnees && donnees.teams) || []).map(t => ({ id: t.id, numero: numeroEquipe(t), nom: t.name, mission: t.mission || '', active: t.status !== 'dissolved' }))
             .filter(t => t.numero !== null).sort((a, b) => a.numero - b.numero);
+        annuairePC = new Map(((donnees && donnees.masterSauveteursList) || []).map(s => [s.id, s]));
+        // Sur site : arrivé (activeSauveteurIds) et dernier créneau renseigné du planning autre que « quitter le secours »
+        const planning = (donnees && donnees.planning) || {};
+        const parti = (id) => { const l = (planning[id] || []).filter(v => v && v !== 'nondef' && v !== 'effacer'); return l[l.length - 1] === 'quitter_secours'; };
+        surSite = new Set(((donnees && donnees.activeSauveteurIds) || []).filter(id => !parti(id)));
         const m = donnees && donnees.missionInfo;
         secoursPC = m ? [m.nomCavite, m.commune].filter(Boolean).join(' — ') || null : null;
     };
     // Mise à jour de la liste des équipes avec les actions reçues du PC
+    const suivreSauveteurs = (a) => {
+        const t = a && a.type;
+        if (t === 'SAUVETEURS/ARRIVEE') (a.ids || []).forEach(id => surSite.add(id));
+        if (t === 'SAUVETEURS/DEPART') (a.ids || []).forEach(id => surSite.delete(id));
+        if (t === 'SAUVETEURS/LISTE_AJOUTER' && a.sauveteur && !annuairePC.has(a.sauveteur.id)) annuairePC.set(a.sauveteur.id, a.sauveteur);
+        if (t === 'SAUVETEURS/LISTE_MODIFIER' && annuairePC.has(a.id)) annuairePC.set(a.id, { ...annuairePC.get(a.id), name: a.name, role: a.role, SSF: a.SSF });
+        if (t === 'SAUVETEURS/LISTE_SUPPRIMER') annuairePC.delete(a.id);
+        if ((t === 'SAUVETEURS/LISTE_IMPORTER' || t === 'SAUVETEURS/LISTE_REMPLACER') && Array.isArray(a.sauveteurs)) a.sauveteurs.forEach(s => annuairePC.set(s.id, s));
+    };
+    const sauveteursSurSite = () => [...surSite].filter(id => annuairePC.has(id)).map(id => {
+        const s = annuairePC.get(id);
+        return { id, nomComplet: s.name || '', ...decouperNom(s.name), fonctions: s.role || '', ssf: s.SSF || '', plongeur: /plong/i.test(s.role || '') };
+    }).sort((x, y) => x.nomComplet.localeCompare(y.nomComplet, 'fr'));
+
     const suivreEquipes = (a) => {
+        suivreSauveteurs(a);
         if (!a || !String(a.type).startsWith('EQUIPES/')) return;
         const ajouter = (t) => { if (t && !equipesPC.some(x => x.id === t.id)) equipesPC = [...equipesPC, { id: t.id, numero: numeroEquipe(t), nom: t.name, mission: t.mission || '', active: true }].filter(x => x.numero !== null).sort((x, y) => x.numero - y.numero); };
         if (a.type === 'EQUIPES/CREER') ajouter(a.equipe);
@@ -172,6 +205,7 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
             adresse: reglages.adresse, code: reglages.code, secoursId: reglages.secoursId, actif: reglages.actif,
             statut, erreur, role, secoursPC,
             equipesPC: statut === 'connectee' ? equipesPC : [],
+            sauveteursPC: statut === 'connectee' ? sauveteursSurSite() : [],
             enAttente: lignesAEnvoyer().length, recues,
             refus: Object.entries(refusLignes).map(([numero, raison]) => ({ numero, raison })),
         }),
@@ -188,9 +222,11 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
         arreter() { reglages = { ...reglages, actif: false }; enregistrer(); fermerSocket(); statut = 'arretee'; },
         // Après une action sur un secours : envoi des nouvelles lignes ; « réessayer » : lignes refusées
         signaler(secoursId) { if (secoursId === reglages.secoursId) pomper(); },
+        // Relecture complète de l'état du PC (nouvelle connexion)
+        actualiser() { if (reglages.actif) connecter(); },
         reessayer() { refusLignes = {}; if (statut === 'connectee') pomper(); else if (reglages.actif) connecter(); },
         fermer() { fermerSocket(); },
     };
 };
 
-module.exports = { creerLiaison, lireAdresse, texteDuPC };
+module.exports = { creerLiaison, lireAdresse, texteDuPC, decouperNom };

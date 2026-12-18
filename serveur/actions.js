@@ -7,7 +7,8 @@
 //
 // État :
 //   secours       { id, nom, commune, dateDebut, gestionnaire, creeLe, cloture: null | { le, par } }
-//   participants  [{ id, plongeurId, role, fiche, arrivee, depart, derniereSortie }]
+//   participants  [{ id, plongeurId, idPC, role, fiche, arrivee, depart, derniereSortie }]
+//                 idPC : identifiant du sauveteur dans l'application SSF, s'il a été choisi parmi les arrivés au PC
 //   mainCourante  { lignes: [{ numero, heure, auteur, categorie, texte, envoi, corrections }], prochain }
 //   blocs         [{ id, numero, volume, proprietaire, pressionService, pression, o2, he, etat, derniereAnalyse, motifRetrait, notes }]
 //                 etat : 'a-analyser' | 'en-fabrication' | 'pret' | 'retire' ; seul un bloc « pret » est utilisable
@@ -415,10 +416,13 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (action.plongeurId && etat.participants.some(p => p.plongeurId === action.plongeurId && !p.depart)) {
                 throw refus(`${nomComplet(fiche)} est déjà présent sur ce secours.`);
             }
+            const idPC = texteNet(action.idPC) || null;
+            if (idPC && etat.participants.some(p => p.idPC === idPC && !p.depart)) throw refus(`${nomComplet(fiche)} est déjà présent sur ce secours.`);
             const arrivee = heureValide(action.arrivee, maintenant);
             const p = {
                 id: `P${etat.prochainParticipant}`,
                 plongeurId: action.plongeurId || null,
+                idPC,
                 role, fiche, arrivee, depart: null, derniereSortie: null,
             };
             const suivant = { ...etat, participants: [...etat.participants, p], prochainParticipant: etat.prochainParticipant + 1 };

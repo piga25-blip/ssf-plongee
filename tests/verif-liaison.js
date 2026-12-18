@@ -10,7 +10,8 @@
 // 4. correction → la ligne reçue est corrigée au PC (ancien texte gardé), pas de nouvelle ligne ;
 // 5. une ligne reçue deux fois n'est gardée qu'une fois au PC ;
 // 6. équipes du PC connues de SSF Plongée, y compris une équipe créée pendant la liaison ;
-// 7. PC hors de portée → la ligne attend, puis part au retour du PC.
+// 7. PC hors de portée → la ligne attend, puis part au retour du PC ;
+// 8. sauveteurs sur site au PC (arrivés, pas repartis) avec leur spécialité, suivis en direct.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -84,6 +85,12 @@ const requete = (base, methode, chemin, corps) => new Promise((ok, ko) => {
         const h = new Date().toISOString();
         const equipe = (num, mission) => ({ id: `T${num}`, name: `Équipe ${num}`, mission, ordreMission: '', typeMission: mission, lieu: 'souterre', members: [], createdAt: h, status: 'active', dissolvedAt: null, history: [] });
         moteur.appliquer({ type: 'EQUIPES/CREER', equipe: equipe(2, 'plongeur'), horodatage: h, evenements: [] });
+        let idEv = 0;
+        const ligne = () => ({ horodatage: new Date().toISOString(), idEvenement: `ev-${++idEv}` });
+        [['S1', 'VICTOR Christophe', 'CE évacuation, Plongeur'], ['S2', 'BRAVO Bob', 'Eq évacuation'], ['S3', 'LE GALL Anne-Marie', 'Plongeur'], ['S4', 'ABSENT Paul', 'Plongeur']]
+            .forEach(([id, name, role]) => moteur.appliquer({ type: 'SAUVETEURS/LISTE_AJOUTER', sauveteur: { id, name, role, SSF: '25' } }));
+        moteur.appliquer({ type: 'SAUVETEURS/ARRIVEE', ids: ['S1', 'S2', 'S3'], activites: {}, ...ligne() });
+        moteur.appliquer({ type: 'SAUVETEURS/DEPART', ids: ['S3'], ...ligne() });
 
         // ===== SSF Plongée : secours, lignes
         plongee = await demarrerServeur({ racine: dossierPL, delaiReconnexionMs: 300 });
@@ -153,6 +160,16 @@ const requete = (base, methode, chemin, corps) => new Promise((ok, ko) => {
         principal.send(JSON.stringify({ type: 'action', ref: 'x', action: { type: 'EQUIPES/CREER', equipe: equipe(5, 'Plongée S2'), horodatage: h, evenements: [] } }));
         await jusqua(async () => (await liaison()).equipesPC.some(t => t.numero === 5), 'équipe 5 connue');
         ok('équipes du PC connues de SSF Plongée (Équipe 2, puis Équipe 5 créée pendant la liaison)');
+
+        // 8. Sauveteurs sur site
+        const surSite = async () => (await liaison()).sauveteursPC.map(s => [s.id, s.nom, s.prenom, s.plongeur, s.ssf]);
+        assert.deepStrictEqual(await surSite(), [['S2', 'BRAVO', 'Bob', false, '25'], ['S1', 'VICTOR', 'Christophe', true, '25']]);
+        principal.send(JSON.stringify({ type: 'action', ref: 'a1', action: { type: 'SAUVETEURS/ARRIVEE', ids: ['S3', 'S4'], activites: {}, ...ligne() } }));
+        principal.send(JSON.stringify({ type: 'action', ref: 'a2', action: { type: 'SAUVETEURS/DEPART', ids: ['S2'], ...ligne() } }));
+        principal.send(JSON.stringify({ type: 'action', ref: 'a3', action: { type: 'SAUVETEURS/LISTE_MODIFIER', id: 'S4', name: 'ABSENT Paul', role: 'Logistique', SSF: '39' } }));
+        await jusqua(async () => (await liaison()).sauveteursPC.length === 3 && (await liaison()).sauveteursPC.some(s => s.id === 'S4' && !s.plongeur), 'arrivées et départs suivis');
+        assert.deepStrictEqual(await surSite(), [['S4', 'ABSENT', 'Paul', false, '39'], ['S3', 'LE GALL', 'Anne-Marie', true, '25'], ['S1', 'VICTOR', 'Christophe', true, '25']]);
+        ok('sauveteurs sur site au PC (départs exclus), spécialité « Plongeur », suivis en direct (arrivée, départ, modification)');
 
         // 7. PC hors de portée puis de retour
         const port = pc.port;

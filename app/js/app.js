@@ -174,6 +174,7 @@ const api = {
   connecterLiaison: reglages => appel('POST', 'liaison', reglages),
   arreterLiaison: () => appel('POST', 'liaison/arreter', {}),
   reessayerLiaison: () => appel('POST', 'liaison/reessayer', {}),
+  actualiserLiaison: () => appel('POST', 'liaison/actualiser', {}),
   adresseExport: id => `/api/secours/${encodeURIComponent(id)}/export`
 };
 // ---- composants.jsx
@@ -588,12 +589,16 @@ const FichierPlongeurs = ({
   })));
 };
 // ---- Participants.jsx
-// Plongeurs et porteurs présents sur le secours
+// Plongeurs et porteurs présents sur le secours. sauveteursPC : sauveteurs arrivés au PC (liaison
+// connectée), null sinon ; ils peuvent être inscrits directement, plusieurs à la fois.
+const sansAccents = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const Participants = ({
   etat,
   agir,
   montrer,
-  verrouille
+  verrouille,
+  sauveteursPC = null,
+  onActualiserPC
 }) => {
   const [blocsDe, setBlocsDe] = useState(null); // participant dont on ajoute les blocs
   const nbBlocs = id => (etat.blocs || []).filter(b => b.participantId === id && b.etat !== 'retire').length;
@@ -610,12 +615,14 @@ const Participants = ({
       montrer(e.message, 'erreur');
     }
     setAjout({
-      onglet: 'fichier',
+      onglet: sauveteursPC && sauveteursPC.length ? 'pc' : 'fichier',
       filtre: '',
       choisi: null,
       fiche: ficheComplete(),
       role: 'plongeur',
-      garder: true
+      garder: true,
+      choisisPC: [],
+      plongeursSeuls: true
     });
   };
   const presents = etat.participants.filter(p => !p.depart);
@@ -623,7 +630,40 @@ const Participants = ({
   const dejaLa = new Set(presents.map(p => p.plongeurId).filter(Boolean));
   const valider = async () => {
     try {
-      if (ajout.onglet === 'fichier') {
+      if (ajout.onglet === 'pc') {
+        if (!ajout.choisisPC.length) return montrer('Cochez une ou plusieurs personnes dans la liste.', 'erreur');
+        let n = 0;
+        for (const s of sauveteursPC.filter(x => ajout.choisisPC.includes(x.id))) {
+          // Déjà dans le fichier des plongeurs (même nom et prénom) : sa fiche est reprise
+          const connu = fichier && fichier.plongeurs.find(p => sansAccents(p.nom) === sansAccents(s.nom) && sansAccents(p.prenom) === sansAccents(s.prenom));
+          let plongeurId = connu ? connu.id : null;
+          let fiche;
+          if (connu) {
+            const {
+              id,
+              majLe,
+              ...f
+            } = connu;
+            fiche = f;
+          } else {
+            fiche = ficheComplete({
+              nom: s.nom,
+              prenom: s.prenom,
+              club: s.ssf ? `SSF ${s.ssf}` : ''
+            });
+            if (ajout.garder) plongeurId = (await api.enregistrerPlongeur(null, fiche)).id;
+          }
+          await agir({
+            type: 'participant-ajouter',
+            plongeurId,
+            idPC: s.id,
+            fiche,
+            role: ajout.role
+          });
+          n++;
+        }
+        montrer(`${n} ${ajout.role === 'plongeur' ? 'plongeur' : 'porteur'}${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''}`);
+      } else if (ajout.onglet === 'fichier') {
         if (!ajout.choisi) return montrer('Choisissez un plongeur dans la liste.', 'erreur');
         const {
           id,
@@ -755,6 +795,16 @@ const Participants = ({
     }, "\u2715"))));
   };
   const nbPlongeurs = presents.filter(p => p.role === 'plongeur').length;
+  // Arrivés au PC pas encore inscrits ici (même identifiant du PC, ou même nom et prénom)
+  const inscrits = new Set(presents.map(p => p.idPC).filter(Boolean));
+  const nomsInscrits = new Set(presents.map(p => `${sansAccents(p.fiche.nom)}|${sansAccents(p.fiche.prenom)}`));
+  const arrivesPC = (sauveteursPC || []).filter(s => !inscrits.has(s.id) && !nomsInscrits.has(`${sansAccents(s.nom)}|${sansAccents(s.prenom)}`));
+  const choixPC = ajout ? arrivesPC.filter(s => (!ajout.plongeursSeuls || s.plongeur) && (!ajout.filtre || sansAccents(`${s.nomComplet} ${s.ssf} ${s.fonctions}`).includes(sansAccents(ajout.filtre)))) : [];
+  const basculerPC = id => setAjout({
+    ...ajout,
+    choisisPC: ajout.choisisPC.includes(id) ? ajout.choisisPC.filter(x => x !== id) : [...ajout.choisisPC, id]
+  });
+  const fiche = s => fichier && fichier.plongeurs.find(p => sansAccents(p.nom) === sansAccents(s.nom) && sansAccents(p.prenom) === sansAccents(s.prenom));
   const choixFichier = ajout && fichier ? fichier.plongeurs.filter(p => !dejaLa.has(p.id) && (!ajout.filtre || `${p.nom} ${p.prenom} ${p.club}`.toLowerCase().includes(ajout.filtre.toLowerCase()))) : [];
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "barre-outils"
@@ -795,6 +845,13 @@ const Participants = ({
     className: "onglets petits"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
+    "aria-pressed": ajout.onglet === 'pc',
+    onClick: () => setAjout({
+      ...ajout,
+      onglet: 'pc'
+    })
+  }, "\uD83D\uDCE1 Arriv\xE9s au PC", sauveteursPC ? ` (${arrivesPC.length})` : ''), /*#__PURE__*/React.createElement("button", {
+    type: "button",
     "aria-pressed": ajout.onglet === 'fichier',
     onClick: () => setAjout({
       ...ajout,
@@ -807,7 +864,88 @@ const Participants = ({
       ...ajout,
       onglet: 'nouveau'
     })
-  }, "+ Nouvelle personne")), ajout.onglet === 'fichier' ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, "+ Nouvelle personne")), ajout.onglet === 'pc' ? !sauveteursPC ? /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Pas de liaison avec le PC. Connectez-vous avec le bouton \xAB \uD83D\uDCE1 PC \xBB en haut de la page : la liste des sauveteurs arriv\xE9s sur site appara\xEEtra ici.") : /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "R\xF4le sur ce secours",
+    groupe: true
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bascule"
+  }, ['plongeur', 'porteur'].map(r => /*#__PURE__*/React.createElement("button", {
+    key: r,
+    type: "button",
+    "aria-pressed": ajout.role === r,
+    onClick: () => setAjout({
+      ...ajout,
+      role: r,
+      plongeursSeuls: r === 'plongeur'
+    })
+  }, r === 'plongeur' ? '🤿 Plongeur' : '🎒 Porteur')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Rechercher"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    value: ajout.filtre,
+    onChange: e => setAjout({
+      ...ajout,
+      filtre: e.target.value
+    }),
+    placeholder: "Nom, d\xE9partement, sp\xE9cialit\xE9\u2026"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "barre-outils"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "case"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: ajout.plongeursSeuls,
+    onChange: e => setAjout({
+      ...ajout,
+      plongeursSeuls: e.target.checked
+    })
+  }), " Plongeurs seulement (sp\xE9cialit\xE9 \xAB Plongeur \xBB au PC)"), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), onActualiserPC && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: onActualiserPC
+  }, "\u21BB Actualiser la liste")), arrivesPC.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucun sauveteur arriv\xE9 au PC qui ne soit d\xE9j\xE0 inscrit ici."), arrivesPC.length > 0 && choixPC.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, ajout.plongeursSeuls ? 'Aucun sauveteur arrivé n\'a la spécialité « Plongeur » au PC (liste saisie à la main ?) : décochez « Plongeurs seulement ».' : 'Personne ne correspond à la recherche.'), /*#__PURE__*/React.createElement("div", {
+    className: "liste-choix"
+  }, choixPC.map(s => /*#__PURE__*/React.createElement("label", {
+    key: s.id,
+    className: 'choix' + (ajout.choisisPC.includes(s.id) ? ' choisi' : '')
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: ajout.choisisPC.includes(s.id),
+    onChange: () => basculerPC(s.id),
+    "aria-label": s.nomComplet
+  }), /*#__PURE__*/React.createElement("strong", null, s.nom), " ", s.prenom, " ", s.ssf && /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, "SSF ", s.ssf), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), s.plongeur && /*#__PURE__*/React.createElement(Badge, {
+    type: "eau"
+  }, "\uD83E\uDD3F Plongeur"), fiche(s) && /*#__PURE__*/React.createElement(Badge, {
+    type: "ok",
+    titre: "Sa fiche du fichier des plongeurs sera reprise"
+  }, "\uD83D\uDCC7 au fichier"), /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte fonctions-pc"
+  }, s.fonctions)))), ajout.choisisPC.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, /*#__PURE__*/React.createElement("strong", null, ajout.choisisPC.length), " personne", ajout.choisisPC.length > 1 ? 's' : '', " coch\xE9e", ajout.choisisPC.length > 1 ? 's' : '', ", ajout\xE9e", ajout.choisisPC.length > 1 ? 's' : '', " comme ", ajout.role === 'plongeur' ? 'plongeurs' : 'porteurs', "."), /*#__PURE__*/React.createElement("label", {
+    className: "case"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: ajout.garder,
+    onChange: e => setAjout({
+      ...ajout,
+      garder: e.target.checked
+    })
+  }), " Enregistrer dans le fichier des plongeurs celles qui n'y sont pas encore")) : ajout.onglet === 'fichier' ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
     label: "R\xF4le sur ce secours",
@@ -3716,7 +3854,9 @@ const Secours = ({
     etat: etat,
     agir: agir,
     montrer: montrer,
-    verrouille: verrouille
+    verrouille: verrouille,
+    sauveteursPC: liaison && liaison.actif && liaison.secoursId === id && liaison.statut === 'connectee' ? liaison.sauveteursPC : null,
+    onActualiserPC: () => api.actualiserLiaison().then(setLiaison).then(() => setTimeout(() => api.liaison().then(setLiaison), 800)).catch(e => montrer(e.message, 'erreur'))
   }), onglet === 'gaz' && /*#__PURE__*/React.createElement(Gaz, {
     etat: etat,
     agir: agir,

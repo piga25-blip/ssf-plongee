@@ -1,5 +1,7 @@
-// Plongeurs et porteurs présents sur le secours
-const Participants = ({ etat, agir, montrer, verrouille }) => {
+// Plongeurs et porteurs présents sur le secours. sauveteursPC : sauveteurs arrivés au PC (liaison
+// connectée), null sinon ; ils peuvent être inscrits directement, plusieurs à la fois.
+const sansAccents = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const Participants = ({ etat, agir, montrer, verrouille, sauveteursPC = null, onActualiserPC }) => {
     const [blocsDe, setBlocsDe] = useState(null);     // participant dont on ajoute les blocs
     const nbBlocs = (id) => (etat.blocs || []).filter(b => b.participantId === id && b.etat !== 'retire').length;
     const maintenant = useMaintenant();
@@ -11,7 +13,7 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
 
     const ouvrirAjout = async () => {
         try { setFichier(await api.plongeurs()); } catch (e) { montrer(e.message, 'erreur'); }
-        setAjout({ onglet: 'fichier', filtre: '', choisi: null, fiche: ficheComplete(), role: 'plongeur', garder: true });
+        setAjout({ onglet: sauveteursPC && sauveteursPC.length ? 'pc' : 'fichier', filtre: '', choisi: null, fiche: ficheComplete(), role: 'plongeur', garder: true, choisisPC: [], plongeursSeuls: true });
     };
 
     const presents = etat.participants.filter(p => !p.depart);
@@ -20,7 +22,24 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
 
     const valider = async () => {
         try {
-            if (ajout.onglet === 'fichier') {
+            if (ajout.onglet === 'pc') {
+                if (!ajout.choisisPC.length) return montrer('Cochez une ou plusieurs personnes dans la liste.', 'erreur');
+                let n = 0;
+                for (const s of sauveteursPC.filter(x => ajout.choisisPC.includes(x.id))) {
+                    // Déjà dans le fichier des plongeurs (même nom et prénom) : sa fiche est reprise
+                    const connu = fichier && fichier.plongeurs.find(p => sansAccents(p.nom) === sansAccents(s.nom) && sansAccents(p.prenom) === sansAccents(s.prenom));
+                    let plongeurId = connu ? connu.id : null;
+                    let fiche;
+                    if (connu) { const { id, majLe, ...f } = connu; fiche = f; }
+                    else {
+                        fiche = ficheComplete({ nom: s.nom, prenom: s.prenom, club: s.ssf ? `SSF ${s.ssf}` : '' });
+                        if (ajout.garder) plongeurId = (await api.enregistrerPlongeur(null, fiche)).id;
+                    }
+                    await agir({ type: 'participant-ajouter', plongeurId, idPC: s.id, fiche, role: ajout.role });
+                    n++;
+                }
+                montrer(`${n} ${ajout.role === 'plongeur' ? 'plongeur' : 'porteur'}${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''}`);
+            } else if (ajout.onglet === 'fichier') {
                 if (!ajout.choisi) return montrer('Choisissez un plongeur dans la liste.', 'erreur');
                 const { id, majLe, ...fiche } = ajout.choisi;
                 await agir({ type: 'participant-ajouter', plongeurId: id, fiche, role: ajout.role });
@@ -75,6 +94,14 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
     };
 
     const nbPlongeurs = presents.filter(p => p.role === 'plongeur').length;
+    // Arrivés au PC pas encore inscrits ici (même identifiant du PC, ou même nom et prénom)
+    const inscrits = new Set(presents.map(p => p.idPC).filter(Boolean));
+    const nomsInscrits = new Set(presents.map(p => `${sansAccents(p.fiche.nom)}|${sansAccents(p.fiche.prenom)}`));
+    const arrivesPC = (sauveteursPC || []).filter(s => !inscrits.has(s.id) && !nomsInscrits.has(`${sansAccents(s.nom)}|${sansAccents(s.prenom)}`));
+    const choixPC = ajout ? arrivesPC.filter(s => (!ajout.plongeursSeuls || s.plongeur)
+        && (!ajout.filtre || sansAccents(`${s.nomComplet} ${s.ssf} ${s.fonctions}`).includes(sansAccents(ajout.filtre)))) : [];
+    const basculerPC = (id) => setAjout({ ...ajout, choisisPC: ajout.choisisPC.includes(id) ? ajout.choisisPC.filter(x => x !== id) : [...ajout.choisisPC, id] });
+    const fiche = (s) => fichier && fichier.plongeurs.find(p => sansAccents(p.nom) === sansAccents(s.nom) && sansAccents(p.prenom) === sansAccents(s.prenom));
     const choixFichier = ajout && fichier ? fichier.plongeurs.filter(p => !dejaLa.has(p.id) &&
         (!ajout.filtre || `${p.nom} ${p.prenom} ${p.club}`.toLowerCase().includes(ajout.filtre.toLowerCase()))) : [];
 
@@ -101,10 +128,43 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
                     pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setAjout(null)}>Annuler</button>
                         <button type="button" className="btn principal" onClick={valider}>Ajouter au secours</button></>}>
                     <div className="onglets petits">
+                        <button type="button" aria-pressed={ajout.onglet === 'pc'} onClick={() => setAjout({ ...ajout, onglet: 'pc' })}>📡 Arrivés au PC{sauveteursPC ? ` (${arrivesPC.length})` : ''}</button>
                         <button type="button" aria-pressed={ajout.onglet === 'fichier'} onClick={() => setAjout({ ...ajout, onglet: 'fichier' })}>📇 Depuis le fichier des plongeurs</button>
                         <button type="button" aria-pressed={ajout.onglet === 'nouveau'} onClick={() => setAjout({ ...ajout, onglet: 'nouveau' })}>+ Nouvelle personne</button>
                     </div>
-                    {ajout.onglet === 'fichier' ? (
+                    {ajout.onglet === 'pc' ? (
+                        !sauveteursPC ? <p className="vide">Pas de liaison avec le PC. Connectez-vous avec le bouton « 📡 PC » en haut de la page : la liste des sauveteurs arrivés sur site apparaîtra ici.</p> : (
+                            <div>
+                                <div className="ligne-champs">
+                                    <Champ label="Rôle sur ce secours" groupe>
+                                        <div className="bascule">
+                                            {['plongeur', 'porteur'].map(r => <button key={r} type="button" aria-pressed={ajout.role === r} onClick={() => setAjout({ ...ajout, role: r, plongeursSeuls: r === 'plongeur' })}>{r === 'plongeur' ? '🤿 Plongeur' : '🎒 Porteur'}</button>)}
+                                        </div>
+                                    </Champ>
+                                    <Champ label="Rechercher"><input autoFocus value={ajout.filtre} onChange={e => setAjout({ ...ajout, filtre: e.target.value })} placeholder="Nom, département, spécialité…" /></Champ>
+                                </div>
+                                <div className="barre-outils">
+                                    <label className="case"><input type="checkbox" checked={ajout.plongeursSeuls} onChange={e => setAjout({ ...ajout, plongeursSeuls: e.target.checked })} /> Plongeurs seulement (spécialité « Plongeur » au PC)</label>
+                                    <span className="espace" />
+                                    {onActualiserPC && <button type="button" className="btn petit" onClick={onActualiserPC}>↻ Actualiser la liste</button>}
+                                </div>
+                                {arrivesPC.length === 0 && <p className="vide">Aucun sauveteur arrivé au PC qui ne soit déjà inscrit ici.</p>}
+                                {arrivesPC.length > 0 && choixPC.length === 0 && <p className="vide">{ajout.plongeursSeuls ? 'Aucun sauveteur arrivé n\'a la spécialité « Plongeur » au PC (liste saisie à la main ?) : décochez « Plongeurs seulement ».' : 'Personne ne correspond à la recherche.'}</p>}
+                                <div className="liste-choix">
+                                    {choixPC.map(s => (
+                                        <label key={s.id} className={'choix' + (ajout.choisisPC.includes(s.id) ? ' choisi' : '')}>
+                                            <input type="checkbox" checked={ajout.choisisPC.includes(s.id)} onChange={() => basculerPC(s.id)} aria-label={s.nomComplet} />
+                                            <strong>{s.nom}</strong> {s.prenom} {s.ssf && <span className="discret-texte">SSF {s.ssf}</span>}
+                                            <span className="espace" />{s.plongeur && <Badge type="eau">🤿 Plongeur</Badge>}{fiche(s) && <Badge type="ok" titre="Sa fiche du fichier des plongeurs sera reprise">📇 au fichier</Badge>}
+                                            <span className="discret-texte fonctions-pc">{s.fonctions}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                                {ajout.choisisPC.length > 0 && <p className="aide"><strong>{ajout.choisisPC.length}</strong> personne{ajout.choisisPC.length > 1 ? 's' : ''} cochée{ajout.choisisPC.length > 1 ? 's' : ''}, ajoutée{ajout.choisisPC.length > 1 ? 's' : ''} comme {ajout.role === 'plongeur' ? 'plongeurs' : 'porteurs'}.</p>}
+                                <label className="case"><input type="checkbox" checked={ajout.garder} onChange={e => setAjout({ ...ajout, garder: e.target.checked })} /> Enregistrer dans le fichier des plongeurs celles qui n'y sont pas encore</label>
+                            </div>
+                        )
+                    ) : ajout.onglet === 'fichier' ? (
                         <div>
                             <div className="ligne-champs">
                                 <Champ label="Rôle sur ce secours" groupe>

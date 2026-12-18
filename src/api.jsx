@@ -38,5 +38,6 @@ const api = {
     connecterLiaison: (reglages) => appel('POST', 'liaison', reglages),
     arreterLiaison: () => appel('POST', 'liaison/arreter', {}),
     reessayerLiaison: () => appel('POST', 'liaison/reessayer', {}),
+    actualiserLiaison: () => appel('POST', 'liaison/actualiser', {}),
     adresseExport: (id) => `/api/secours/${encodeURIComponent(id)}/export`,
 };
