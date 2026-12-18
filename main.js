@@ -11,6 +11,9 @@ const { demarrerServeur } = require('./serveur/serveur');
 let fenetre = null;
 let serveur = null;
 
+// Essais : profil à part, pour tourner même quand le programme est déjà ouvert
+if (process.env.SSF_PLONGEE_DONNEES) app.setPath('userData', path.join(process.env.SSF_PLONGEE_DONNEES, 'profil'));
+
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {

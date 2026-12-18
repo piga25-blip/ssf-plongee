@@ -974,9 +974,661 @@ const MainCourante = ({
     })
   }))));
 };
+// ---- Gaz.jsx
+function _extends() { _extends = Object.assign ? Object.assign.bind() : function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+// Bouteilles et gaz : registre des blocs, analyses, fiches de fabrication SSF 090
+const ETATS_BLOC = {
+  'a-analyser': ['À analyser', 'attente'],
+  'en-fabrication': ['En fabrication', 'attente'],
+  pret: ['Prêt', 'ok'],
+  retire: ['Retiré', 'clos']
+};
+const ETAPES_090 = [['remplissageO2', 'Remplissage O2', 'apresO2'], ['verifO2', 'Vérification O2'], ['remplissageHe', 'Remplissage He', 'apresHe'], ['verifO2He', 'Vérification O2 + He'], ['remplissageAir', 'Remplissage air', 'apresAir'], ['verifFinale', 'Vérification O2 + He + air']];
+const melangeDuBloc = b => b.o2 == null ? '—' : `${Melange.nomMelange(b.o2, b.he)}`;
+const teneursDuBloc = b => b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`;
+
+// --------------------------------------------------------------- fiche SSF 090
+const Fiche090 = ({
+  fabrication,
+  bloc,
+  agir,
+  montrer,
+  onFermer,
+  lectureSeule
+}) => {
+  const [f, setF] = useState(fabrication);
+  const champ = (groupe, cle) => ({
+    value: f[groupe][cle] ?? '',
+    onChange: e => setF({
+      ...f,
+      [groupe]: {
+        ...f[groupe],
+        [cle]: e.target.value
+      }
+    }),
+    disabled: lectureSeule
+  });
+  const etape = (k, v) => setF({
+    ...f,
+    etapes: {
+      ...f.etapes,
+      [k]: {
+        ...f.etapes[k],
+        ...v
+      }
+    }
+  });
+  const calcul = Melange.calculer(f.initial, f.cible);
+  const changes = () => {
+    const {
+      utilisateur,
+      initial,
+      cible,
+      pressionsRetenues,
+      etapes,
+      fabriqueLe,
+      homogeneisation,
+      dureeHomogeneisation,
+      analyse1,
+      analyse2,
+      responsable
+    } = f;
+    return {
+      utilisateur,
+      initial,
+      cible,
+      pressionsRetenues,
+      etapes,
+      fabriqueLe,
+      homogeneisation,
+      dureeHomogeneisation,
+      analyse1,
+      analyse2,
+      responsable
+    };
+  };
+  const enregistrer = () => agir({
+    type: 'fabrication-modifier',
+    id: f.id,
+    champs: changes()
+  }).then(() => {
+    montrer('Fiche enregistrée');
+    onFermer();
+  }).catch(e => montrer(e.message, 'erreur'));
+  const valider = () => agir({
+    type: 'fabrication-valider',
+    id: f.id,
+    champs: changes()
+  }).then(() => {
+    montrer(`Bloc ${bloc.numero} prêt`);
+    onFermer();
+  }).catch(e => montrer(e.message, 'erreur'));
+  const abandonner = () => {
+    const motif = window.prompt('Pourquoi la fabrication est-elle abandonnée ?');
+    if (motif == null) return;
+    agir({
+      type: 'fabrication-abandonner',
+      id: f.id,
+      motif
+    }).then(() => {
+      montrer('Fabrication abandonnée');
+      onFermer();
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const reprendreCalcul = () => calcul.possible && setF({
+    ...f,
+    pressionsRetenues: {
+      o2: String(calcul.ajout.o2),
+      he: String(calcul.ajout.he),
+      air: String(calcul.ajout.air)
+    }
+  });
+  const imprimer = () => {
+    document.body.classList.add('imprime-fenetre');
+    window.print();
+    document.body.classList.remove('imprime-fenetre');
+  };
+  const statut = {
+    'en-cours': null,
+    validee: ['Validée : bloc prêt', 'ok'],
+    abandonnee: [`Abandonnée : ${f.motifAbandon || ''}`, 'clos']
+  }[f.statut];
+  return /*#__PURE__*/React.createElement(Fenetre, {
+    large: true,
+    titre: `Fiche de fabrication / recyclage des gaz (SSF 090) — bloc ${bloc.numero}`,
+    onFermer: onFermer,
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: imprimer
+    }, "\uD83D\uDDA8 Imprimer la fiche"), !lectureSeule && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn danger",
+      onClick: abandonner
+    }, "Abandonner"), /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: onFermer
+    }, lectureSeule ? 'Fermer' : 'Annuler'), !lectureSeule && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: enregistrer
+    }, "Enregistrer"), !lectureSeule && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: valider
+    }, "Valider : bloc pr\xEAt"))
+  }, statut && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement(Badge, {
+    type: statut[1]
+  }, statut[0])), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "N\xB0 bloc"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: bloc.numero,
+    disabled: true
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Nom utilisateur"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: f.utilisateur,
+    disabled: lectureSeule,
+    onChange: e => setF({
+      ...f,
+      utilisateur: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement("fieldset", {
+    className: "demi"
+  }, /*#__PURE__*/React.createElement("legend", null, "M\xE9lange initial ", /*#__PURE__*/React.createElement("small", null, "(ce qui reste dans le bloc)")), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression (b)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('initial', 'pression')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "O2 (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('initial', 'o2')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "He (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('initial', 'he')))))), /*#__PURE__*/React.createElement("fieldset", {
+    className: "demi"
+  }, /*#__PURE__*/React.createElement("legend", null, "M\xE9lange \xE0 obtenir"), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression finale (b)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('cible', 'pression')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "O2 (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('cible', 'o2')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "He (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('cible', 'he'))))))), !lectureSeule && /*#__PURE__*/React.createElement("div", {
+    className: 'calcul' + (calcul.erreur ? ' erreur' : ''),
+    role: "note"
+  }, /*#__PURE__*/React.createElement("strong", null, "Calcul d'aide, \xE0 v\xE9rifier"), calcul.erreur ? /*#__PURE__*/React.createElement("span", null, " : ", f.cible.pression === '' ? 'indiquez le mélange à obtenir.' : calcul.erreur) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, " : ", Melange.nomMelange(f.cible.o2, f.cible.he), " \u2014", calcul.vidangeJusqua != null && /*#__PURE__*/React.createElement("strong", null, " vider d'abord le bloc jusqu'\xE0 ", calcul.vidangeJusqua, " b, puis"), ' ', "O2 + ", calcul.ajout.o2, " b (lire ", calcul.lectures.apresO2, " b), He + ", calcul.ajout.he, " b (lire ", calcul.lectures.apresHe, " b), air + ", calcul.ajout.air, " b (lire ", calcul.lectures.apresAir, " b)."), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: reprendreCalcul
+  }, "Reprendre ces pressions")), /*#__PURE__*/React.createElement("div", {
+    className: "discret-texte"
+  }, "Gaz parfaits, \xE0 temp\xE9rature constante : l'h\xE9lium s'en \xE9carte \xE0 haute pression. Seules les analyses font foi.")), /*#__PURE__*/React.createElement("fieldset", null, /*#__PURE__*/React.createElement("legend", null, "Pressions \xE0 m\xE9langer"), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "O2 (b)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('pressionsRetenues', 'o2')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "He (b)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('pressionsRetenues', 'he')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Air (b)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('pressionsRetenues', 'air')))))), /*#__PURE__*/React.createElement("fieldset", null, /*#__PURE__*/React.createElement("legend", null, "Suivi de fabrication ", /*#__PURE__*/React.createElement("small", null, "(pression lue au manom\xE8tre, puis OUI quand l'\xE9tape est faite)")), /*#__PURE__*/React.createElement("div", {
+    className: "etapes-090"
+  }, ETAPES_090.map(([k, libelle]) => /*#__PURE__*/React.createElement("div", {
+    key: k,
+    className: "etape",
+    role: "group",
+    "aria-label": libelle
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "etape-nom"
+  }, libelle), /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    "aria-label": `${libelle} (b)`,
+    placeholder: "b",
+    value: f.etapes[k].bars,
+    disabled: lectureSeule,
+    onChange: e => etape(k, {
+      bars: e.target.value
+    })
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "bascule"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": f.etapes[k].ok === true,
+    disabled: lectureSeule,
+    onClick: () => etape(k, {
+      ok: true
+    })
+  }, "OUI"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": f.etapes[k].ok === false,
+    disabled: lectureSeule,
+    onClick: () => etape(k, {
+      ok: false
+    })
+  }, "NON")))))), /*#__PURE__*/React.createElement("fieldset", null, /*#__PURE__*/React.createElement("legend", null, "R\xE9alisation"), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Date et heure de fabrication"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: f.fabriqueLe,
+    disabled: lectureSeule,
+    onChange: e => setF({
+      ...f,
+      fabriqueLe: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Homog\xE9n\xE9isation m\xE9canique",
+    groupe: true
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "bascule"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": f.homogeneisation === true,
+    disabled: lectureSeule,
+    onClick: () => setF({
+      ...f,
+      homogeneisation: true
+    })
+  }, "OUI"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": f.homogeneisation === false,
+    disabled: lectureSeule,
+    onClick: () => setF({
+      ...f,
+      homogeneisation: false
+    })
+  }, "NON"))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Dur\xE9e d'homog\xE9n\xE9isation"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: f.dureeHomogeneisation,
+    disabled: lectureSeule,
+    placeholder: "ex. : 30 min",
+    onChange: e => setF({
+      ...f,
+      dureeHomogeneisation: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure de 1re analyse"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    type: "time"
+  }, champ('analyse1', 'heure')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "1re analyse O2 (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('analyse1', 'o2')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "1re analyse He (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('analyse1', 'he'))))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure de 2nde analyse"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    type: "time"
+  }, champ('analyse2', 'heure')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "2nde analyse O2 (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('analyse2', 'o2')))), /*#__PURE__*/React.createElement(Champ, {
+    label: "2nde analyse He (%)"
+  }, /*#__PURE__*/React.createElement("input", _extends({
+    inputMode: "decimal"
+  }, champ('analyse2', 'he'))))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Responsable gonflage"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: f.responsable,
+    disabled: lectureSeule,
+    onChange: e => setF({
+      ...f,
+      responsable: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "\xAB Valider \xBB demande les six \xE9tapes \xE0 OUI, deux analyses concordantes (\xE9cart d'au plus 1 point d'O2 et 2 points d'h\xE9lium) et le responsable du gonflage. Le bloc prend alors la 2nde analyse et devient \xAB pr\xEAt \xBB."));
+};
+
+// --------------------------------------------------------------- onglet
+const Gaz = ({
+  etat,
+  agir,
+  montrer,
+  verrouille
+}) => {
+  const maintenant = useMaintenant();
+  const [edition, setEdition] = useState(null); // { id?, numero, volume, proprietaire, pressionService, pression, notes }
+  const [analyse, setAnalyse] = useState(null); // { id, o2, he, pression, par }
+  const [fiche, setFiche] = useState(null); // id de fabrication
+  const [voirRetires, setVoirRetires] = useState(false);
+  const blocs = etat.blocs || [];
+  const fabrications = etat.fabrications || [];
+  const compte = e => blocs.filter(b => b.etat === e).length;
+  const visibles = blocs.filter(b => voirRetires || b.etat !== 'retire');
+  const blocDe = id => blocs.find(b => b.id === id) || {
+    numero: '?'
+  };
+  const enregistrerBloc = () => {
+    const {
+      id,
+      ...champs
+    } = edition;
+    agir(id ? {
+      type: 'bloc-modifier',
+      id,
+      champs
+    } : {
+      type: 'bloc-ajouter',
+      champs
+    }).then(() => {
+      montrer(`Bloc ${champs.numero} enregistré`);
+      setEdition(null);
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const enregistrerAnalyse = () => {
+    const {
+      id,
+      ...reste
+    } = analyse;
+    agir({
+      type: 'bloc-analyser',
+      id,
+      ...reste
+    }).then(() => {
+      montrer('Analyse enregistrée : bloc prêt');
+      setAnalyse(null);
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const fabriquer = b => {
+    const enCours = fabrications.find(f => f.blocId === b.id && f.statut === 'en-cours');
+    if (enCours) {
+      setFiche(enCours.id);
+      return;
+    }
+    agir({
+      type: 'fabrication-creer',
+      blocId: b.id
+    }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
+  };
+  const retirer = b => {
+    const motif = window.prompt(`Pourquoi retirer le bloc ${b.numero} ?`);
+    if (motif == null) return;
+    agir({
+      type: 'bloc-retirer',
+      id: b.id,
+      motif
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const ficheOuverte = fiche && fabrications.find(f => f.id === fiche);
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "barre-outils"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, compte('pret')), " pr\xEAt", compte('pret') > 1 ? 's' : '', ' · ', /*#__PURE__*/React.createElement("strong", null, compte('a-analyser')), " \xE0 analyser", ' · ', /*#__PURE__*/React.createElement("strong", null, compte('en-fabrication')), " en fabrication", compte('retire') > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "lien",
+    onClick: () => setVoirRetires(!voirRetires)
+  }, voirRetires ? 'cacher' : 'voir', " les ", compte('retire'), " retir\xE9s"))), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), !verrouille && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn principal",
+    onClick: () => setEdition({
+      numero: '',
+      volume: '',
+      proprietaire: '',
+      pressionService: '',
+      pression: '',
+      notes: ''
+    })
+  }, "+ Ajouter un bloc")), visibles.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucun bloc dans le registre. Ajoutez les bouteilles arriv\xE9es sur le secours.") : /*#__PURE__*/React.createElement("table", {
+    className: "tableau blocs"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Propri\xE9taire"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange"), /*#__PURE__*/React.createElement("th", null, "Pression"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null, "Derni\xE8re analyse"), /*#__PURE__*/React.createElement("th", {
+    className: "non-imprime"
+  }))), /*#__PURE__*/React.createElement("tbody", null, visibles.map(b => {
+    const [libelle, type] = ETATS_BLOC[b.etat];
+    return /*#__PURE__*/React.createElement("tr", {
+      key: b.id,
+      className: b.etat === 'retire' ? 'parti' : ''
+    }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, b.numero), b.volume && /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, b.volume, " L", b.pressionService ? ` · ${b.pressionService} b service` : '')), /*#__PURE__*/React.createElement("td", null, b.proprietaire), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, melangeDuBloc(b)), /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, teneursDuBloc(b))), /*#__PURE__*/React.createElement("td", null, b.pression != null ? `${b.pression} b` : '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(Badge, {
+      type: type
+    }, libelle), b.motifRetrait && /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, "par ", b.derniereAnalyse.par)) : '—'), /*#__PURE__*/React.createElement("td", {
+      className: "actions-ligne non-imprime"
+    }, !verrouille && b.etat !== 'retire' && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => setAnalyse({
+        id: b.id,
+        o2: '',
+        he: '',
+        pression: b.pression ?? '',
+        par: etat.secours.gestionnaire
+      })
+    }, "Analyser"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => fabriquer(b)
+    }, b.etat === 'en-fabrication' ? 'Fiche 090' : 'Fabriquer'), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => setEdition({
+        id: b.id,
+        numero: b.numero,
+        volume: b.volume ?? '',
+        proprietaire: b.proprietaire,
+        pressionService: b.pressionService ?? '',
+        pression: b.pression ?? '',
+        notes: b.notes
+      })
+    }, "Modifier"), b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      title: "Retirer ce bloc (d\xE9faut, \xE9preuve\u2026)",
+      onClick: () => retirer(b)
+    }, "Retirer")), !verrouille && b.etat === 'retire' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => agir({
+        type: 'bloc-remettre',
+        id: b.id
+      }).catch(e => montrer(e.message, 'erreur'))
+    }, "Remettre en service")));
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Seul un bloc \xAB pr\xEAt \xBB (analyse valid\xE9e) pourra \xEAtre donn\xE9 \xE0 un plongeur ou mis dans une charge. Aucun calcul de d\xE9compression n'est fait."), fabrications.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Fiches de fabrication (SSF 090)"), /*#__PURE__*/React.createElement("table", {
+    className: "tableau"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Fiche"), /*#__PURE__*/React.createElement("th", null, "Bloc"), /*#__PURE__*/React.createElement("th", null, "Utilisateur"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange \xE0 obtenir"), /*#__PURE__*/React.createElement("th", null, "\xC9tat"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, fabrications.slice().reverse().map(f => /*#__PURE__*/React.createElement("tr", {
+    key: f.id
+  }, /*#__PURE__*/React.createElement("td", null, f.id, /*#__PURE__*/React.createElement("div", {
+    className: "discret-texte"
+  }, heureEtJour(f.creeLe, maintenant))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, blocDe(f.blocId).numero)), /*#__PURE__*/React.createElement("td", null, f.utilisateur), /*#__PURE__*/React.createElement("td", null, f.cible.o2 !== '' ? `${Melange.nomMelange(f.cible.o2, f.cible.he)}${f.cible.pression ? ` à ${f.cible.pression} b` : ''}` : '—'), /*#__PURE__*/React.createElement("td", null, f.statut === 'en-cours' ? /*#__PURE__*/React.createElement(Badge, {
+    type: "attente"
+  }, "En cours") : f.statut === 'validee' ? /*#__PURE__*/React.createElement(Badge, {
+    type: "ok"
+  }, "Valid\xE9e") : /*#__PURE__*/React.createElement(Badge, {
+    type: "clos"
+  }, "Abandonn\xE9e")), /*#__PURE__*/React.createElement("td", {
+    className: "droite"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => setFiche(f.id)
+  }, f.statut === 'en-cours' && !verrouille ? 'Continuer' : 'Voir'))))))), edition && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: edition.id ? `Bloc ${edition.numero}` : 'Nouveau bloc',
+    onFermer: () => setEdition(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setEdition(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrerBloc
+    }, "Enregistrer"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "N\xB0 du bloc"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: edition.numero,
+    onChange: e => setEdition({
+      ...edition,
+      numero: e.target.value
+    }),
+    autoFocus: true
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Propri\xE9taire"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: edition.proprietaire,
+    onChange: e => setEdition({
+      ...edition,
+      proprietaire: e.target.value
+    }),
+    placeholder: "plongeur, club, SSF\u2026"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Volume (L)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: edition.volume,
+    onChange: e => setEdition({
+      ...edition,
+      volume: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression de service (b)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: edition.pressionService,
+    onChange: e => setEdition({
+      ...edition,
+      pressionService: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression actuelle (b)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: edition.pression,
+    onChange: e => setEdition({
+      ...edition,
+      pression: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Remarques"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: edition.notes,
+    onChange: e => setEdition({
+      ...edition,
+      notes: e.target.value
+    })
+  })), !edition.id && /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Un nouveau bloc est \xAB \xE0 analyser \xBB : son contenu n'est pas connu tant qu'il n'a pas \xE9t\xE9 analys\xE9.")), analyse && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Analyse du bloc ${blocDe(analyse.id).numero}`,
+    onFermer: () => setAnalyse(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setAnalyse(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrerAnalyse
+    }, "Enregistrer : bloc pr\xEAt"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "O2 (%)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: analyse.o2,
+    onChange: e => setAnalyse({
+      ...analyse,
+      o2: e.target.value
+    }),
+    autoFocus: true
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "He (%)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: analyse.he,
+    onChange: e => setAnalyse({
+      ...analyse,
+      he: e.target.value
+    }),
+    placeholder: "0"
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Pression (b)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: analyse.pression,
+    onChange: e => setAnalyse({
+      ...analyse,
+      pression: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Analyse faite par"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: analyse.par,
+    onChange: e => setAnalyse({
+      ...analyse,
+      par: e.target.value
+    })
+  })), analyse.o2 !== '' && /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "M\xE9lange : ", /*#__PURE__*/React.createElement("strong", null, Melange.nomMelange(String(analyse.o2).replace(',', '.'), String(analyse.he).replace(',', '.')))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Pour un bloc d\xE9j\xE0 rempli. Pour une fabrication, utilisez \xAB Fabriquer \xBB (fiche SSF 090, deux analyses).")), ficheOuverte && /*#__PURE__*/React.createElement(Fiche090, {
+    key: ficheOuverte.id,
+    fabrication: ficheOuverte,
+    bloc: blocDe(ficheOuverte.blocId),
+    agir: agir,
+    montrer: montrer,
+    lectureSeule: verrouille || ficheOuverte.statut !== 'en-cours',
+    onFermer: () => setFiche(null)
+  }));
+};
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['mc', '📋 Main courante plongée']];
+const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['mc', '📋 Main courante plongée']];
 const Secours = ({
   id,
   onRetour,
@@ -1092,6 +1744,11 @@ const Secours = ({
     "aria-selected": onglet === k,
     onClick: () => setOnglet(k)
   }, l))), onglet === 'participants' && /*#__PURE__*/React.createElement(Participants, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
+  }), onglet === 'gaz' && /*#__PURE__*/React.createElement(Gaz, {
     etat: etat,
     agir: agir,
     montrer: montrer,

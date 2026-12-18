@@ -12,7 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { nettoyerFiche, refus } = require('./actions');
+const { nettoyerFiche, refus, completerEtat } = require('./actions');
 
 const MAX_SAUVEGARDES = 20;
 
@@ -106,7 +106,7 @@ const creerStockage = (racine) => {
         lireSecours(id) {
             const etat = lireJSON(path.join(rep(id), 'secours.json'));
             if (!etat) throw refus('Ce secours n\'existe pas sur ce poste.');
-            return etat;
+            return completerEtat(etat);
         },
 
         ecrireSecours(id, etat) {

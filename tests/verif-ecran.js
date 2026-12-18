@@ -22,7 +22,7 @@ const SORTIE = path.join(__dirname, 'sortie');
     const page = await app.firstWindow();
     const erreurs = [];
     page.on('pageerror', e => erreurs.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') erreurs.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' && !m.text().includes('status of 400')) erreurs.push(m.text()); }); // 400 = refus attendu, affiché à l'utilisateur
     page.on('dialog', d => d.accept());
     const photo = (nom) => page.screenshot({ path: path.join(SORTIE, nom + '.png') });
     const fenetre = () => page.locator('.fenetre');
@@ -96,6 +96,65 @@ const SORTIE = path.join(__dirname, 'sortie');
             const numeros = await page.locator('td.numero').allInnerTexts();
             assert.deepStrictEqual(numeros, ['PLG-005', 'PLG-004', 'PLG-003', 'PLG-002', 'PLG-001']);
             await photo('04-main-courante');
+        });
+
+        await ok('bouteilles et gaz : bloc ajouté puis analysé', async () => {
+            await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
+            await page.getByText('Aucun bloc dans le registre').waitFor();
+            await page.getByRole('button', { name: '+ Ajouter un bloc' }).click();
+            await fenetre().getByLabel('N° du bloc').fill('7');
+            await fenetre().getByLabel('Propriétaire').fill('SSF 25');
+            await fenetre().getByLabel('Volume (L)').fill('12');
+            await fenetre().getByLabel('Pression actuelle (b)').fill('50');
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            await page.locator('tr', { hasText: 'À analyser' }).waitFor();
+            await page.getByRole('button', { name: '+ Ajouter un bloc' }).click();
+            await fenetre().getByLabel('N° du bloc').fill('S40-2');
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            await page.locator('tr', { hasText: 'S40-2' }).getByRole('button', { name: 'Analyser' }).click();
+            await fenetre().getByLabel('O2 (%)').fill('50');
+            await fenetre().getByLabel('Pression (b)').fill('200');
+            await fenetre().getByText('Nitrox 50').waitFor();
+            await fenetre().getByRole('button', { name: 'Enregistrer : bloc prêt' }).click();
+            await page.locator('tr', { hasText: 'S40-2' }).getByText('Prêt').waitFor();
+        });
+
+        await ok('fiche SSF 090 : calcul d\'aide, étapes, deux analyses, bloc prêt', async () => {
+            await page.locator('tr', { hasText: 'SSF 25' }).getByRole('button', { name: 'Fabriquer' }).click();
+            const f = fenetre();
+            await f.getByLabel('Nom utilisateur').fill('Luc MARTIN');
+            await f.getByLabel('O2 (%)').first().fill('21');
+            await f.getByLabel('He (%)').first().fill('0');
+            await f.getByLabel('Pression finale (b)').fill('200');
+            await f.getByLabel('O2 (%)').nth(1).fill('18');
+            await f.getByLabel('He (%)').nth(1).fill('45');
+            await f.getByText(/Trimix 18\/45 — .*He \+ 90 b/).waitFor();
+            await f.getByRole('button', { name: 'Reprendre ces pressions' }).click();
+            assert.strictEqual(await f.getByLabel('He (b)', { exact: true }).inputValue(), '90');
+            await f.getByRole('button', { name: 'Valider : bloc prêt' }).click();
+            await page.getByText(/Étapes non confirmées/).waitFor();
+            for (const etape of ['Remplissage O2', 'Vérification O2', 'Remplissage He', 'Vérification O2 + He', 'Remplissage air', 'Vérification O2 + He + air']) {
+                await f.getByRole('group', { name: etape, exact: true }).getByRole('button', { name: 'OUI' }).click();
+            }
+            await f.getByLabel('Vérification O2 + He + air (b)').fill('198');
+            await f.getByLabel('Heure de 1re analyse').fill('10:00');
+            await f.getByLabel('1re analyse O2 (%)').fill('18,2');
+            await f.getByLabel('1re analyse He (%)').fill('44');
+            await f.getByLabel('Heure de 2nde analyse').fill('10:30');
+            await f.getByLabel('2nde analyse O2 (%)').fill('18,4');
+            await f.getByLabel('2nde analyse He (%)').fill('44,5');
+            await f.getByLabel('Responsable gonflage').fill('Paul');
+            await photo('06-fiche-090');
+            await f.getByRole('button', { name: 'Valider : bloc prêt' }).click();
+            await fenetre().waitFor({ state: 'detached' });
+            const ligne = page.locator('tr', { hasText: 'SSF 25' });
+            assert.ok((await ligne.innerText()).includes('Trimix 18/45'));
+            assert.ok((await ligne.innerText()).includes('198 b'));
+            await ligne.getByText('Prêt').waitFor();
+            await page.locator('tr', { hasText: 'G1' }).getByText('Validée').waitFor();
+            await photo('07-bouteilles-et-gaz');
+            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.locator('td', { hasText: 'Bloc 7 : Trimix 18/45 fabriqué pour Luc MARTIN' }).waitFor();
         });
 
         await ok('clôture puis réouverture', async () => {

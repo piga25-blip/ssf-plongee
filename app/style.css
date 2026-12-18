@@ -93,6 +93,18 @@ legend small { font-weight: 400; color: var(--gris); }
 .message { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; z-index: 20; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); max-width: 90vw; }
 .message.erreur { background: var(--rouge); }
 
+.demi { flex: 1; min-width: 300px; }
+.calcul { background: var(--eau-clair); border: 1px solid #a5e3ee; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.calcul.erreur { background: var(--orange-clair); border-color: #f6d28b; }
+.calcul .discret-texte { flex-basis: 100%; }
+.etapes-090 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin-bottom: 8px; }
+.etape { display: flex; align-items: center; gap: 10px; }
+.etape-nom { flex: 1; font-size: .9rem; }
+.etape input { width: 80px; }
+.bascule button:disabled { cursor: default; }
+.champ .bascule { align-self: flex-start; }
+.blocs td { vertical-align: top; }
+
 .imprime-seulement { display: none; }
 @media print {
     body { background: #fff; font-size: 11pt; }
@@ -103,4 +115,10 @@ legend small { font-weight: 400; color: var(--gris); }
     .tableau { border-radius: 0; }
     .tableau th, .tableau td { padding: 4px 6px; }
     tr { break-inside: avoid; }
+    /* « Imprimer la fiche » : seule la fenêtre ouverte est imprimée */
+    body.imprime-fenetre * { visibility: hidden; }
+    body.imprime-fenetre .fenetre, body.imprime-fenetre .fenetre * { visibility: visible; }
+    body.imprime-fenetre .voile { position: absolute; inset: 0 auto auto 0; width: 100%; background: none; padding: 0; display: block; overflow: visible; }
+    body.imprime-fenetre .fenetre { box-shadow: none; max-width: none; }
+    body.imprime-fenetre .fenetre-pied, body.imprime-fenetre .fenetre-haut .btn { display: none; }
 }

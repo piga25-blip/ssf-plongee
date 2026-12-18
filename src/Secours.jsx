@@ -1,6 +1,7 @@
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
 const ONGLETS = [
     ['participants', '🤿 Plongeurs et porteurs'],
+    ['gaz', '🧪 Bouteilles et gaz'],
     ['mc', '📋 Main courante plongée'],
 ];
 
@@ -62,6 +63,7 @@ const Secours = ({ id, onRetour, montrer }) => {
                 {ONGLETS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}>{l}</button>)}
             </div>
             {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'gaz' && <Gaz etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'mc' && <MainCourante etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
 
             {infos && (

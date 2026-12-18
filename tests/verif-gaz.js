@@ -1,0 +1,113 @@
+// Vérifie le calcul d'aide au mélange et les règles des bouteilles et gaz (SSF 090)
+const assert = require('assert');
+const { calculer, nomMelange } = require('../app/js/melange');
+const { etatInitial, appliquer, blocUtilisable, completerEtat } = require('../serveur/actions');
+
+let n = 0;
+const ok = (nom, fn) => { fn(); n++; console.log('  ✓ ' + nom); };
+const refuse = (fn, motif) => assert.throws(fn, e => e.refus && (!motif || e.message.includes(motif)));
+const T = (h) => `2026-12-18T${h}:00.000Z`;
+const proche = (a, b) => assert.ok(Math.abs(a - b) <= 0.15, `${a} ≠ ${b}`);
+
+console.log('verif-gaz');
+ok('noms usuels des mélanges', () => {
+    assert.deepStrictEqual([nomMelange(21, 0), nomMelange(32, 0), nomMelange(18, 45), nomMelange(100, 0), nomMelange(21, 79)],
+        ['Air', 'Nitrox 32', 'Trimix 18/45', 'O2', 'Héliox 21/79']);
+});
+
+ok('trimix 18/45 dans un bloc vide : O2, puis hélium, puis air', () => {
+    const r = calculer({ pression: 0, o2: 21, he: 0 }, { pression: 200, o2: 18, he: 45 });
+    proche(r.ajout.he, 90); proche(r.ajout.air, 93.7); proche(r.ajout.o2, 16.3);
+    // le mélange obtenu est bien celui demandé
+    const o2 = r.ajout.o2 + 0.21 * r.ajout.air, he = r.ajout.he;
+    proche(o2 / 2, 18); proche(he / 2, 45);
+    assert.strictEqual(r.lectures.apresHe, 106.3);
+});
+
+ok('nitrox 32 sur 100 b d\'air restant', () => {
+    const r = calculer({ pression: 100, o2: 21, he: 0 }, { pression: 200, o2: 32, he: 0 });
+    proche(r.ajout.o2, 27.8); assert.strictEqual(r.ajout.he, 0); proche(r.ajout.air, 72.2);
+    assert.strictEqual(r.vidangeJusqua, null);
+});
+
+ok('reste incompatible : vider le bloc jusqu\'à une pression indiquée', () => {
+    const r = calculer({ pression: 150, o2: 32, he: 0 }, { pression: 200, o2: 18, he: 45 });
+    assert.ok(r.vidangeJusqua < 150);
+    assert.ok(r.ajout.o2 >= 0 && r.ajout.he >= 0 && r.ajout.air >= 0);
+});
+
+ok('mélanges impossibles ou saisies fausses refusés', () => {
+    assert.ok(calculer({ pression: 0, o2: 21, he: 0 }, { pression: 200, o2: 10, he: 0 }).erreur.includes('impossible'));
+    assert.ok(calculer({ pression: 0, o2: 21, he: 0 }, { pression: 200, o2: 60, he: 50 }).erreur.includes('100 %'));
+    assert.ok(calculer({ pression: 250, o2: 21, he: 0 }, { pression: 200, o2: 32, he: 0 }).erreur.includes('videz'));
+});
+
+let e = etatInitial({ nom: 'Essai', gestionnaire: 'Jean' }, T('08:00'));
+ok('un secours d\'avant le lot 2 reçoit un registre vide', () => {
+    const ancien = { ...e }; delete ancien.blocs; delete ancien.fabrications;
+    assert.deepStrictEqual(completerEtat(ancien).blocs, []);
+});
+
+ok('bloc ajouté : à analyser, donc pas utilisable', () => {
+    e = appliquer(e, { type: 'bloc-ajouter', champs: { numero: '7', volume: '12', proprietaire: 'SSF 25', pression: '50' } }, T('08:10'));
+    assert.strictEqual(e.blocs[0].etat, 'a-analyser');
+    assert.strictEqual(blocUtilisable(e, 'B1').ok, false);
+    refuse(() => appliquer(e, { type: 'bloc-ajouter', champs: { numero: '7' } }, T('08:11')), 'déjà');
+    refuse(() => appliquer(e, { type: 'bloc-ajouter', champs: { numero: '' } }, T('08:11')), 'obligatoire');
+});
+
+ok('analyse simple : prêt et ligne Gaz à envoyer', () => {
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 21, he: 0 }, T('08:20')), 'qui');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 70, he: 40, par: 'Jean' }, T('08:20')), '100 %');
+    const a = appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: '20,9', he: 0, par: 'Jean' }, T('08:20'));
+    assert.strictEqual(a.blocs[0].etat, 'pret');
+    assert.strictEqual(a.blocs[0].o2, 20.9);
+    assert.strictEqual(blocUtilisable(a, 'B1').ok, true);
+    const l = a.mainCourante.lignes.at(-1);
+    assert.strictEqual(l.categorie, 'Gaz'); assert.strictEqual(l.envoi, 'a-envoyer');
+    assert.ok(l.texte.includes('Bloc 7 analysé Air'));
+});
+
+ok('fiche SSF 090 : bloc en fabrication, inutilisable, une seule fiche à la fois', () => {
+    e = appliquer(e, { type: 'fabrication-creer', blocId: 'B1', champs: { utilisateur: 'Luc MARTIN', cible: { pression: 200, o2: 18, he: 45 } } }, T('09:00'));
+    assert.strictEqual(e.blocs[0].etat, 'en-fabrication');
+    assert.strictEqual(e.fabrications[0].initial.pression, '50');
+    refuse(() => appliquer(e, { type: 'fabrication-creer', blocId: 'B1' }, T('09:01')), 'déjà en cours');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 18, he: 45, par: 'x' }, T('09:01')), 'en fabrication');
+    refuse(() => appliquer(e, { type: 'bloc-retirer', id: 'B1', motif: 'x' }, T('09:01')), 'abandonnez');
+});
+
+const etapesOui = { remplissageO2: { ok: true, bars: '62' }, verifO2: { ok: true }, remplissageHe: { ok: true, bars: '130' }, verifO2He: { ok: true }, remplissageAir: { ok: true, bars: '200' }, verifFinale: { ok: true, bars: '198' } };
+ok('validation refusée sans les étapes, ou si les deux analyses diffèrent', () => {
+    refuse(() => appliquer(e, { type: 'fabrication-valider', id: 'G1' }, T('10:00')), 'Étapes non confirmées');
+    e = appliquer(e, { type: 'fabrication-modifier', id: 'G1', champs: { etapes: etapesOui, analyse1: { heure: '10:00', o2: '18.2', he: '44' }, analyse2: { heure: '10:30', o2: '19.6', he: '44' } } }, T('10:31'));
+    refuse(() => appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { responsable: 'Paul' } }, T('10:31')), 'diffèrent');
+    refuse(() => appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { analyse2: { o2: '18.4' } } }, T('10:32')), 'responsable');
+});
+
+ok('fiche validée : bloc prêt avec la 2nde analyse, ligne Gaz, fiche figée', () => {
+    e = appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { analyse2: { o2: '18.4', he: '44.5' }, responsable: 'Paul' } }, T('10:35'));
+    const b = e.blocs[0];
+    assert.deepStrictEqual([b.etat, b.o2, b.he, b.pression], ['pret', 18.4, 44.5, 198]);
+    assert.strictEqual(e.fabrications[0].statut, 'validee');
+    assert.ok(e.mainCourante.lignes.at(-1).texte.includes('Trimix 18/45 fabriqué pour Luc MARTIN'));
+    refuse(() => appliquer(e, { type: 'fabrication-modifier', id: 'G1', champs: { utilisateur: 'x' } }, T('10:40')), 'terminée');
+});
+
+ok('abandon : bloc à analyser, ligne Incident', () => {
+    e = appliquer(e, { type: 'fabrication-creer', blocId: 'B1' }, T('11:00'));
+    assert.strictEqual(e.fabrications[1].initial.o2, '18.4');
+    refuse(() => appliquer(e, { type: 'fabrication-abandonner', id: 'G2' }, T('11:01')), 'pourquoi');
+    e = appliquer(e, { type: 'fabrication-abandonner', id: 'G2', motif: 'fuite robinet' }, T('11:02'));
+    assert.strictEqual(e.blocs[0].etat, 'a-analyser');
+    assert.strictEqual(e.mainCourante.lignes.at(-1).categorie, 'Incident');
+});
+
+ok('retrait puis remise en service : à analyser de nouveau', () => {
+    e = appliquer(e, { type: 'bloc-retirer', id: 'B1', motif: 'épreuve dépassée' }, T('12:00'));
+    refuse(() => appliquer(e, { type: 'fabrication-creer', blocId: 'B1' }, T('12:01')), 'retiré');
+    e = appliquer(e, { type: 'bloc-remettre', id: 'B1' }, T('12:05'));
+    assert.strictEqual(e.blocs[0].etat, 'a-analyser');
+});
+
+console.log(`✅ verif-gaz : ${n} vérifications`);
