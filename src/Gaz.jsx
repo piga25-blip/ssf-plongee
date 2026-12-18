@@ -287,12 +287,13 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                     <td>{b.participantId ? '🤿 ' : ''}{proprietaireDe(etat, b)}</td>
                                     <td><strong>{melangeDuBloc(b)}</strong><div className="discret-texte">{teneursDuBloc(b)}</div></td>
                                     <td>{b.pression != null ? `${b.pression} b` : '—'}</td>
-                                    <td><Badge type={type}>{libelle}</Badge>{b.motifRetrait && <div className="discret-texte">{b.motifRetrait}</div>}</td>
+                                    <td><Badge type={type}>{libelle}</Badge>{chargeActiveDuBloc(etat, b.id) && <div><Badge type="attente">📦 charge {chargeActiveDuBloc(etat, b.id).numero}</Badge></div>}{b.motifRetrait && <div className="discret-texte">{b.motifRetrait}</div>}</td>
                                     <td>{b.gonflageAir ? <>{heureEtJour(b.gonflageAir.heure, maintenant)}<div className="discret-texte">air, compresseur</div>
                                         {b.derniereAnalyse && b.derniereAnalyse.type === 'air' && <div className="discret-texte">testé par {b.derniereAnalyse.par}, resp. gonflage {b.derniereAnalyse.responsable}</div>}</>
                                         : b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">{b.derniereAnalyse.trsp ? `gest. ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`}</div></> : '—'}</td>
                                     <td className="actions-ligne non-imprime">
-                                        {!verrouille && b.etat !== 'retire' && <>
+                                        {!verrouille && chargeActiveDuBloc(etat, b.id) && <span className="discret-texte">dans la charge {chargeActiveDuBloc(etat, b.id).numero}</span>}
+                                        {!verrouille && b.etat !== 'retire' && !chargeActiveDuBloc(etat, b.id) && <>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn petit" title="Gonflé (ou regonflé) à l'air au compresseur" onClick={() => setGonflage({ id: b.id, pression: b.pression ?? '' })}>Air</button>}
                                             {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air', ...nomsAir() })}>Tester</button>}
                                             {b.etat === 'a-analyser' && !b.gonflageAir && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire, ...nomsMelange() })}>Analyser</button>}
@@ -301,7 +302,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn discret petit" title="Bloc défectueux, épreuve dépassée… (noté dans la main courante)" onClick={() => retirer(b)}>Hors service</button>}
                                         </>}
                                         {!verrouille && b.etat === 'retire' && <button type="button" className="btn petit" onClick={() => agir({ type: 'bloc-remettre', id: b.id }).catch(e => montrer(e.message, 'erreur'))}>Remettre en service</button>}
-                                        {!verrouille && b.etat !== 'en-fabrication' && !fabrications.some(f => f.blocId === b.id) && <button type="button" className="btn discret petit" title="Supprimer (saisi par erreur)" aria-label={`Supprimer le bloc ${b.numero}`} onClick={() => supprimer(b)}>✕</button>}
+                                        {!verrouille && b.etat !== 'en-fabrication' && !chargeActiveDuBloc(etat, b.id) && !fabrications.some(f => f.blocId === b.id) && <button type="button" className="btn discret petit" title="Supprimer (saisi par erreur)" aria-label={`Supprimer le bloc ${b.numero}`} onClick={() => supprimer(b)}>✕</button>}
                                     </td>
                                 </tr>
                             );

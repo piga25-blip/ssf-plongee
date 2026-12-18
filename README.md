@@ -14,7 +14,7 @@ fichier permanent des plongeurs gardé d'un secours à l'autre.
 |-----|---------|------|
 | 1 | Programme, dossier du secours, fichier des plongeurs, plongeurs et porteurs, main courante plongée (PLG-001…), sauvegardes, export et import | fait |
 | 2 | Bouteilles et gaz (SSF 090) : registre des blocs, analyses, fiche de fabrication avec calcul d'aide, bloc utilisable seulement s'il est prêt | fait |
-| 3 | Charges (SSF 086) | à faire |
+| 3 | Charges (SSF 086) : n°, description, destination, action, entrée, sur objectif, sortie ; blocs prêts seulement, bloqués jusqu'à la sortie | fait |
 | 4 | Équipe prête à partir (SSF 087) | à faire |
 | 5 | Liaison avec le PC (lignes [Plongée], fichier PLG) | à faire |
 | 6 | Matériel commun (SSF 088), caissons (SSF 079) | à faire |

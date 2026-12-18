@@ -110,6 +110,11 @@ legend small { font-weight: 400; color: var(--gris); }
 .blocs td { vertical-align: top; }
 .blocs td:nth-child(1), .blocs td:nth-child(2), .blocs td:nth-child(3) { white-space: nowrap; }
 .saisie-blocs td { padding: 4px 6px; }
+.charges td { vertical-align: top; }
+.charges td:nth-child(n+5) { white-space: nowrap; }
+.numero-charge { font-weight: 700; font-size: 1.1rem; }
+.liste-blocs-charge { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin-bottom: 6px; }
+.liste-blocs-charge .discret-texte { margin-left: 4px; }
 .saisie-blocs input { width: 100%; box-sizing: border-box; }
 
 .imprime-seulement { display: none; }

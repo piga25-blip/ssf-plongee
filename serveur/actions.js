@@ -11,6 +11,8 @@
 //   mainCourante  { lignes: [{ numero, heure, auteur, categorie, texte, envoi, corrections }], prochain }
 //   blocs         [{ id, numero, volume, proprietaire, pressionService, pression, o2, he, etat, derniereAnalyse, motifRetrait, notes }]
 //                 etat : 'a-analyser' | 'en-fabrication' | 'pret' | 'retire' ; seul un bloc « pret » est utilisable
+//   charges       [{ id, numero, description, destination, action, blocIds, entree, objectif, sortie, creeLe }]  (fiche SSF 086)
+//                 étapes dans l'ordre : préparée → entrée → sur objectif → sortie ; un bloc ne peut être que dans une charge non sortie
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
 //                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp, statut, creeLe }]  (fiche SSF 090)
 //                 noms : air → « fait par » + responsable gonflage ; mélange → gestionnaire, vérificateur, TRSP
@@ -88,6 +90,7 @@ const etatInitial = ({ id, nom, commune, dateDebut, gestionnaire }, maintenant) 
         mainCourante: { lignes: [], prochain: 1 },
         prochainParticipant: 1,
         blocs: [], prochainBloc: 1,
+        charges: [], prochainCharge: 1,
         fabrications: [], prochainFabrication: 1,
     };
     return ecrireMC(etat, maintenant, 'Divers', `Ouverture du poste plongée par ${etat.secours.gestionnaire}`);
@@ -140,7 +143,7 @@ const AIR_ADMIS = { min: 20.5, max: 21.5 }; // O2 mesuré pour accepter l'air d'
 
 // Secours enregistré avant le lot 2 : parties manquantes ajoutées
 const completerEtat = (etat) => ({
-    blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1,
+    blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1,
     ...etat,
 });
 
@@ -186,6 +189,41 @@ const heureDuJour = (hhmm, maintenant) => {
     if (d.getTime() > new Date(maintenant).getTime() + 60000) d.setDate(d.getDate() - 1);
     return d.toISOString();
 };
+
+// ---------------------------------------------------------------- charges (SSF 086)
+const ETAPES_CHARGE = [['entree', 'entrée'], ['objectif', 'sur objectif'], ['sortie', 'sortie']];
+const etapeCharge = (c) => (c.sortie ? 'sortie' : c.objectif ? 'objectif' : c.entree ? 'entree' : 'preparee');
+const chargeDuBloc = (etat, blocId) => (etat.charges || []).find(c => !c.sortie && c.blocIds.includes(blocId));
+const blocLibre = (etat, b) => {
+    const c = chargeDuBloc(etat, b.id);
+    if (c) throw refus(`Le bloc ${b.numero} est dans la charge ${c.numero} : sortez-le de la charge d'abord.`);
+};
+const trouverCharge = (etat, id) => {
+    const c = etat.charges.find(x => x.id === id);
+    if (!c) throw refus('Charge introuvable.');
+    return c;
+};
+const remplacerCharge = (etat, c) => ({ ...etat, charges: etat.charges.map(x => (x.id === c.id ? c : x)) });
+const champsCharge = (etat, c, avant) => {
+    const ch = { ...avant };
+    ['description', 'destination', 'action'].forEach(k => { if (k in c) ch[k] = texteNet(c[k]); });
+    if (!ch.description) throw refus('Décrivez la charge.');
+    if ('blocIds' in c) {
+        const ids = [...new Set(c.blocIds || [])];
+        ids.forEach(id => {
+            const b = trouverBloc(etat, id);
+            if (avant.blocIds && avant.blocIds.includes(id)) return; // déjà dans cette charge
+            const u = blocUtilisable(etat, id);
+            if (!u.ok) throw refus(u.raison);
+            const autre = chargeDuBloc(etat, id);
+            if (autre && autre.id !== avant.id) throw refus(`Le bloc ${b.numero} est déjà dans la charge ${autre.numero}.`);
+        });
+        ch.blocIds = ids;
+    }
+    return ch;
+};
+const listeBlocs = (etat, ids) => ids.map(id => (etat.blocs.find(b => b.id === id) || {}).numero).filter(Boolean);
+const resumeCharge = (etat, c) => `${c.description}${c.blocIds.length ? ` (bloc${c.blocIds.length > 1 ? 's' : ''} ${listeBlocs(etat, c.blocIds).join(', ')})` : ''}${c.destination ? ` → ${c.destination}` : ''}${c.action ? `, ${c.action}` : ''}`;
 
 // Garde-fou : un bloc ne peut être affecté à un plongeur ou mis dans une charge que s'il est prêt
 const blocUtilisable = (etat, blocId) => {
@@ -401,6 +439,7 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         case 'bloc-analyser': {
             const b = trouverBloc(etat, action.id);
+            blocLibre(etat, b);
             if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service : remettez-le en service d'abord.`);
             if (b.etat === 'en-fabrication') throw refus(`Le bloc ${b.numero} est en fabrication : terminez la fiche SSF 090.`);
             const t = teneurs(action.o2, action.he, 'Analyse');
@@ -430,6 +469,7 @@ const appliquer = (etatRecu, action, maintenant) => {
         // Regonflé à l'air au compresseur : prêt sans nouveau test s'il a déjà été testé ou analysé, sinon à tester
         case 'bloc-gonfler-air': {
             const b = trouverBloc(etat, action.id);
+            blocLibre(etat, b);
             if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service : remettez-le en service d'abord.`);
             if (b.etat === 'en-fabrication') throw refus(`Le bloc ${b.numero} est en fabrication : terminez ou abandonnez la fiche SSF 090.`);
             const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
@@ -441,12 +481,14 @@ const appliquer = (etatRecu, action, maintenant) => {
         // Saisi par erreur : enlevé du registre (impossible s'il a déjà une fiche SSF 090)
         case 'bloc-supprimer': {
             const b = trouverBloc(etat, action.id);
+            blocLibre(etat, b);
             if (etat.fabrications.some(f => f.blocId === b.id)) throw refus(`Le bloc ${b.numero} a une fiche de fabrication : utilisez « Hors service » à la place.`);
             return { ...etat, blocs: etat.blocs.filter(x => x.id !== b.id) };
         }
 
         case 'bloc-retirer': {
             const b = trouverBloc(etat, action.id);
+            blocLibre(etat, b);
             if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est déjà hors service.`);
             const motif = texteNet(action.motif);
             if (!motif) throw refus('Indiquez pourquoi le bloc est mis hors service.');
@@ -462,6 +504,7 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         case 'fabrication-creer': {
             const b = trouverBloc(etat, action.blocId);
+            blocLibre(etat, b);
             if (b.etat === 'retire') throw refus(`Le bloc ${b.numero} est hors service.`);
             if (b.etat === 'en-fabrication') throw refus(`Une fiche de fabrication est déjà en cours sur le bloc ${b.numero}.`);
             const fiche = champsFabrication({
@@ -513,6 +556,58 @@ const appliquer = (etatRecu, action, maintenant) => {
             return ecrireMC(suivant, maintenant, 'Incident', `Fabrication abandonnée dans le bloc ${b.numero} : ${motif} ; bloc à analyser`);
         }
 
+        // ------------------------------------------------------------ charges
+        case 'charge-ajouter': {
+            const c = champsCharge(etat, action.champs || {}, { description: '', destination: '', action: '', blocIds: [] });
+            const charge = { ...c, id: `C${etat.prochainCharge}`, numero: etat.prochainCharge, entree: null, objectif: null, sortie: null, creeLe: maintenant };
+            const suivant = { ...etat, charges: [...etat.charges, charge], prochainCharge: etat.prochainCharge + 1 };
+            return ecrireMC(suivant, maintenant, 'Charges', `Charge ${charge.numero} préparée : ${resumeCharge(suivant, charge)}`);
+        }
+
+        case 'charge-modifier': {
+            const avant = trouverCharge(etat, action.id);
+            if (avant.sortie) throw refus(`La charge ${avant.numero} est sortie : elle ne se modifie plus.`);
+            const champs = action.champs || {};
+            if ('blocIds' in champs && avant.entree && JSON.stringify([...champs.blocIds].sort()) !== JSON.stringify([...avant.blocIds].sort())) {
+                throw refus(`La charge ${avant.numero} est déjà entrée : ses blocs ne changent plus.`);
+            }
+            const c = champsCharge(etat, champs, avant);
+            const suivant = remplacerCharge(etat, c);
+            return ecrireMC(suivant, maintenant, 'Charges', `Charge ${c.numero} modifiée : ${resumeCharge(suivant, c)}`);
+        }
+
+        case 'charge-etape': {
+            const c = trouverCharge(etat, action.id);
+            const i = ETAPES_CHARGE.findIndex(([k]) => k === action.etape);
+            if (i < 0) throw refus('Étape inconnue.');
+            const attendue = ETAPES_CHARGE.find(([k]) => !c[k]);
+            if (!attendue) throw refus(`La charge ${c.numero} est déjà sortie.`);
+            if (attendue[0] !== action.etape) throw refus(`Charge ${c.numero} : l'étape suivante est « ${attendue[1]} ».`);
+            const heure = heureValide(action.heure, maintenant);
+            const precedente = i > 0 ? c[ETAPES_CHARGE[i - 1][0]] : null;
+            if (precedente && heure < precedente) throw refus(`Heure antérieure à l'étape « ${ETAPES_CHARGE[i - 1][1]} ».`);
+            const libelle = { entree: 'entrée', objectif: 'sur objectif', sortie: 'sortie' }[action.etape];
+            return ecrireMC(remplacerCharge(etat, { ...c, [action.etape]: heure }), heure, 'Charges',
+                `Charge ${c.numero} ${libelle} à ${heureLisible(heure)} : ${resumeCharge(etat, c)}`);
+        }
+
+        case 'charge-annuler-etape': {
+            const c = trouverCharge(etat, action.id);
+            const derniere = [...ETAPES_CHARGE].reverse().find(([k]) => c[k]);
+            if (!derniere) throw refus(`La charge ${c.numero} n'a encore aucune étape.`);
+            if (derniere[0] === 'sortie' && c.blocIds.some(id => chargeDuBloc(etat, id))) {
+                throw refus('Un bloc de cette charge est maintenant dans une autre charge.');
+            }
+            return ecrireMC(remplacerCharge(etat, { ...c, [derniere[0]]: null }), maintenant, 'Charges',
+                `Charge ${c.numero} : étape « ${derniere[1]} » de ${heureLisible(c[derniere[0]])} annulée (saisie par erreur)`);
+        }
+
+        case 'charge-supprimer': {
+            const c = trouverCharge(etat, action.id);
+            if (c.entree) throw refus(`La charge ${c.numero} est déjà entrée : elle ne peut plus être supprimée.`);
+            return ecrireMC({ ...etat, charges: etat.charges.filter(x => x.id !== c.id) }, maintenant, 'Charges', `Charge ${c.numero} supprimée (saisie par erreur)`);
+        }
+
         default:
             throw refus(`Action inconnue : ${action.type}`);
     }
@@ -520,5 +615,5 @@ const appliquer = (etatRecu, action, maintenant) => {
 
 module.exports = {
     CATEGORIES, CATEGORIES_POUR_LE_PC, ROLES, FICHE_VIDE, ETATS_BLOC, ETAPES_090,
-    etatInitial, appliquer, completerEtat, blocUtilisable, nomMelange, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
+    etatInitial, appliquer, completerEtat, blocUtilisable, nomMelange, chargeDuBloc, etapeCharge, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
 };

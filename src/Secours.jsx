@@ -2,6 +2,7 @@
 const ONGLETS = [
     ['participants', '🤿 Plongeurs et porteurs'],
     ['gaz', '🧪 Bouteilles et gaz'],
+    ['charges', '📦 Charges'],
     ['mc', '📋 Main courante plongée'],
 ];
 
@@ -64,6 +65,7 @@ const Secours = ({ id, onRetour, montrer }) => {
             </div>
             {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'gaz' && <Gaz etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'charges' && <Charges etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'mc' && <MainCourante etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
 
             {infos && (

@@ -204,6 +204,37 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.locator('td', { hasText: 'Bloc 7 : Trimix 18/45 fabriqué pour Luc MARTIN' }).waitFor();
         });
 
+        await ok('charges (SSF 086) : blocs prêts, entrée, sur objectif, sortie', async () => {
+            await page.getByRole('tab', { name: '📦 Charges' }).click();
+            await page.getByText('Aucune charge').waitFor();
+            await page.getByRole('button', { name: '+ Nouvelle charge' }).click();
+            await fenetre().getByLabel('Description').fill('Relais S1');
+            await fenetre().getByLabel('Destination').fill('Siphon 1');
+            await fenetre().getByLabel('Action').fill('Déposer');
+            await fenetre().locator('label.case', { hasText: 'Trimix 18/45' }).getByRole('checkbox').check();
+            await fenetre().locator('label.case', { hasText: 'L2' }).getByRole('checkbox').check();
+            await photo('08-nouvelle-charge');
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            const ligne = page.locator('table.charges tr', { hasText: 'Relais S1' });
+            await ligne.getByText('Préparée').waitFor();
+            await ligne.getByRole('button', { name: 'Entrée' }).click();
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            await ligne.getByRole('button', { name: 'Sur objectif' }).waitFor();
+            await photo('09-charges');
+            // les blocs de la charge sont signalés et bloqués dans le registre
+            await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
+            await page.locator('table.blocs tr', { hasText: 'L2' }).getByText('dans la charge 1').waitFor();
+            assert.strictEqual(await page.locator('table.blocs tr', { hasText: 'L2' }).getByRole('button', { name: 'Air' }).count(), 0);
+            await page.getByRole('tab', { name: '📦 Charges' }).click();
+            await ligne.getByRole('button', { name: 'Sur objectif' }).click();
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            await ligne.getByRole('button', { name: 'Sortie' }).click();
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            await ligne.locator('.badge', { hasText: 'Sortie' }).waitFor();
+            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.locator('td', { hasText: /^Charge 1 sortie à \d\d:\d\d : Relais S1 \(blocs 7, L2\) → Siphon 1, Déposer$/ }).waitFor();
+        });
+
         await ok('clôture puis réouverture', async () => {
             await page.getByRole('button', { name: 'Clôturer' }).click();
             await repondre('Clôturer');

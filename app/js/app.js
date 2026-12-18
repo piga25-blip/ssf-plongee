@@ -1755,7 +1755,9 @@ const Gaz = ({
       className: "discret-texte"
     }, teneursDuBloc(b))), /*#__PURE__*/React.createElement("td", null, b.pression != null ? `${b.pression} b` : '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(Badge, {
       type: type
-    }, libelle), b.motifRetrait && /*#__PURE__*/React.createElement("div", {
+    }, libelle), chargeActiveDuBloc(etat, b.id) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Badge, {
+      type: "attente"
+    }, "\uD83D\uDCE6 charge ", chargeActiveDuBloc(etat, b.id).numero)), b.motifRetrait && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
     }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.gonflageAir ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.gonflageAir.heure, maintenant), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
@@ -1765,7 +1767,9 @@ const Gaz = ({
       className: "discret-texte"
     }, b.derniereAnalyse.trsp ? `gest. ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`)) : '—'), /*#__PURE__*/React.createElement("td", {
       className: "actions-ligne non-imprime"
-    }, !verrouille && b.etat !== 'retire' && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
+    }, !verrouille && chargeActiveDuBloc(etat, b.id) && /*#__PURE__*/React.createElement("span", {
+      className: "discret-texte"
+    }, "dans la charge ", chargeActiveDuBloc(etat, b.id).numero), !verrouille && b.etat !== 'retire' && !chargeActiveDuBloc(etat, b.id) && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
       title: "Gonfl\xE9 (ou regonfl\xE9) \xE0 l'air au compresseur",
@@ -1825,7 +1829,7 @@ const Gaz = ({
         type: 'bloc-remettre',
         id: b.id
       }).catch(e => montrer(e.message, 'erreur'))
-    }, "Remettre en service"), !verrouille && b.etat !== 'en-fabrication' && !fabrications.some(f => f.blocId === b.id) && /*#__PURE__*/React.createElement("button", {
+    }, "Remettre en service"), !verrouille && b.etat !== 'en-fabrication' && !chargeActiveDuBloc(etat, b.id) && !fabrications.some(f => f.blocId === b.id) && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn discret petit",
       title: "Supprimer (saisi par erreur)",
@@ -2087,9 +2091,264 @@ const Gaz = ({
     onFermer: () => setFiche(null)
   }));
 };
+// ---- Charges.jsx
+// Charges plongée (fiche SSF 086) : n°, description, destination, action, heure d'entrée, heure sur objectif, sortie
+const ETAPES_CHARGE = [['entree', 'Entrée'], ['objectif', 'Sur objectif'], ['sortie', 'Sortie']];
+const ETAT_CHARGE = {
+  preparee: ['Préparée', ''],
+  entree: ['Entrée', 'attente'],
+  objectif: ['Sur objectif', 'attente'],
+  sortie: ['Sortie', 'ok']
+};
+const ACTIONS_PROPOSEES = ['Déposer', 'Récupérer', 'Relais', 'Aller-retour'];
+const etapeDe = c => c.sortie ? 'sortie' : c.objectif ? 'objectif' : c.entree ? 'entree' : 'preparee';
+const chargeActiveDuBloc = (etat, blocId) => (etat.charges || []).find(c => !c.sortie && c.blocIds.includes(blocId));
+const Charges = ({
+  etat,
+  agir,
+  montrer,
+  verrouille
+}) => {
+  const maintenant = useMaintenant();
+  const [edition, setEdition] = useState(null); // { id?, description, destination, action, blocIds }
+  const [etape, setEtape] = useState(null); // { id, etape, libelle, heure }
+  const [voirSorties, setVoirSorties] = useState(true);
+  const charges = etat.charges || [];
+  const blocs = etat.blocs || [];
+  const bloc = id => blocs.find(b => b.id === id) || {
+    numero: '?'
+  };
+  const destinations = [...new Set(charges.map(c => c.destination).filter(Boolean))];
+  const visibles = charges.filter(c => voirSorties || !c.sortie);
+  const enCours = charges.filter(c => !c.sortie).length;
+  const enregistrer = () => {
+    const {
+      id,
+      ...champs
+    } = edition;
+    agir(id ? {
+      type: 'charge-modifier',
+      id,
+      champs
+    } : {
+      type: 'charge-ajouter',
+      champs
+    }).then(() => {
+      montrer(id ? 'Charge modifiée' : 'Charge préparée');
+      setEdition(null);
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const avancer = () => agir({
+    type: 'charge-etape',
+    id: etape.id,
+    etape: etape.etape,
+    heure: depuisChampHeure(etape.heure)
+  }).then(() => setEtape(null)).catch(e => montrer(e.message, 'erreur'));
+  const annulerEtape = async c => {
+    const derniere = [...ETAPES_CHARGE].reverse().find(([k]) => c[k]);
+    if (!(await confirmer(`Annuler l'étape « ${derniere[1]} » de la charge ${c.numero} (${heureCourte(c[derniere[0]])}) ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, {
+      bouton: 'Annuler l\'étape',
+      danger: true
+    }))) return;
+    agir({
+      type: 'charge-annuler-etape',
+      id: c.id
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const supprimer = async c => {
+    if (!(await confirmer(`Supprimer la charge ${c.numero} ?\nSeulement si elle a été saisie par erreur.`, {
+      bouton: 'Supprimer',
+      danger: true
+    }))) return;
+    agir({
+      type: 'charge-supprimer',
+      id: c.id
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+
+  // Blocs proposés : prêts, pas déjà dans une autre charge (et ceux déjà dans la charge modifiée)
+  const proposables = edition ? blocs.filter(b => edition.id && charges.find(c => c.id === edition.id).blocIds.includes(b.id) || b.etat === 'pret' && !chargeActiveDuBloc(etat, b.id)) : [];
+  const blocsFiges = edition && edition.id && !!charges.find(c => c.id === edition.id).entree;
+  const basculerBloc = id => setEdition({
+    ...edition,
+    blocIds: edition.blocIds.includes(id) ? edition.blocIds.filter(x => x !== id) : [...edition.blocIds, id]
+  });
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "barre-outils"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, enCours), " charge", enCours > 1 ? 's' : '', " en cours \xB7 ", /*#__PURE__*/React.createElement("strong", null, charges.length - enCours), " sortie", charges.length - enCours > 1 ? 's' : '', charges.some(c => c.sortie) && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "lien",
+    onClick: () => setVoirSorties(!voirSorties)
+  }, voirSorties ? 'cacher' : 'voir', " les charges sorties"))), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), !verrouille && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn principal",
+    onClick: () => setEdition({
+      description: '',
+      destination: '',
+      action: '',
+      blocIds: []
+    })
+  }, "+ Nouvelle charge")), visibles.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucune charge. Pr\xE9parez les charges \xE0 transporter (blocs, sacs de mat\xE9riel\u2026).") : /*#__PURE__*/React.createElement("table", {
+    className: "tableau charges"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "N\xB0"), /*#__PURE__*/React.createElement("th", null, "Description"), /*#__PURE__*/React.createElement("th", null, "Destination"), /*#__PURE__*/React.createElement("th", null, "Action"), /*#__PURE__*/React.createElement("th", null, "Heure d'entr\xE9e"), /*#__PURE__*/React.createElement("th", null, "Heure sur objectif"), /*#__PURE__*/React.createElement("th", null, "Sortie"), /*#__PURE__*/React.createElement("th", {
+    className: "non-imprime"
+  }))), /*#__PURE__*/React.createElement("tbody", null, visibles.map(c => {
+    const et = etapeDe(c);
+    const suivante = ETAPES_CHARGE.find(([k]) => !c[k]);
+    return /*#__PURE__*/React.createElement("tr", {
+      key: c.id,
+      className: c.sortie ? 'parti' : ''
+    }, /*#__PURE__*/React.createElement("td", {
+      className: "numero-charge"
+    }, c.numero), /*#__PURE__*/React.createElement("td", null, c.description, c.blocIds.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "discret-texte"
+    }, "\uD83E\uDDEA ", c.blocIds.map(id => {
+      const b = bloc(id);
+      return `${b.numero}${b.o2 != null ? ` (${Melange.nomMelange(b.o2, b.he)})` : ''}`;
+    }).join(', ')), /*#__PURE__*/React.createElement("div", {
+      className: "non-imprime"
+    }, /*#__PURE__*/React.createElement(Badge, {
+      type: ETAT_CHARGE[et][1]
+    }, ETAT_CHARGE[et][0]))), /*#__PURE__*/React.createElement("td", null, c.destination), /*#__PURE__*/React.createElement("td", null, c.action), /*#__PURE__*/React.createElement("td", null, c.entree ? heureEtJour(c.entree, maintenant) : ''), /*#__PURE__*/React.createElement("td", null, c.objectif ? heureEtJour(c.objectif, maintenant) : ''), /*#__PURE__*/React.createElement("td", null, c.sortie ? heureEtJour(c.sortie, maintenant) : ''), /*#__PURE__*/React.createElement("td", {
+      className: "actions-ligne non-imprime"
+    }, !verrouille && /*#__PURE__*/React.createElement(React.Fragment, null, suivante && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit principal",
+      onClick: () => setEtape({
+        id: c.id,
+        numero: c.numero,
+        etape: suivante[0],
+        libelle: suivante[1],
+        heure: versChampHeure()
+      })
+    }, suivante[1]), !c.sortie && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => setEdition({
+        id: c.id,
+        description: c.description,
+        destination: c.destination,
+        action: c.action,
+        blocIds: c.blocIds
+      })
+    }, "Modifier"), c.entree && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      title: "Annuler la derni\xE8re \xE9tape (saisie par erreur)",
+      onClick: () => annulerEtape(c)
+    }, "\u21B6"), !c.entree && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      "aria-label": `Supprimer la charge ${c.numero}`,
+      title: "Supprimer (saisie par erreur)",
+      onClick: () => supprimer(c)
+    }, "\u2715"))));
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Chaque \xE9tape (entr\xE9e, sur objectif, sortie) est not\xE9e dans la main courante et sera transmise au PC. Seuls les blocs \xAB pr\xEAts \xBB peuvent \xEAtre mis dans une charge ; ils y restent jusqu'\xE0 sa sortie."), edition && /*#__PURE__*/React.createElement(Fenetre, {
+    large: true,
+    titre: edition.id ? `Charge ${charges.find(c => c.id === edition.id).numero}` : 'Nouvelle charge',
+    onFermer: () => setEdition(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setEdition(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrer
+    }, "Enregistrer"))
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Description"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: edition.description,
+    onChange: e => setEdition({
+      ...edition,
+      description: e.target.value
+    }),
+    placeholder: "ex. : 2 blocs relais + sac de d\xE9vidoirs",
+    autoFocus: true
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Destination"
+  }, /*#__PURE__*/React.createElement("input", {
+    list: "destinations-charges",
+    value: edition.destination,
+    onChange: e => setEdition({
+      ...edition,
+      destination: e.target.value
+    }),
+    placeholder: "ex. : siphon 1, vasque, relais S2"
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Action"
+  }, /*#__PURE__*/React.createElement("input", {
+    list: "actions-charges",
+    value: edition.action,
+    onChange: e => setEdition({
+      ...edition,
+      action: e.target.value
+    }),
+    placeholder: "ex. : d\xE9poser, r\xE9cup\xE9rer"
+  }))), /*#__PURE__*/React.createElement("datalist", {
+    id: "destinations-charges"
+  }, destinations.map(d => /*#__PURE__*/React.createElement("option", {
+    key: d,
+    value: d
+  }))), /*#__PURE__*/React.createElement("datalist", {
+    id: "actions-charges"
+  }, ACTIONS_PROPOSEES.map(a => /*#__PURE__*/React.createElement("option", {
+    key: a,
+    value: a
+  }))), /*#__PURE__*/React.createElement("fieldset", null, /*#__PURE__*/React.createElement("legend", null, "Blocs de la charge ", /*#__PURE__*/React.createElement("small", null, blocsFiges ? '(charge entrée : les blocs ne changent plus)' : '(seulement les blocs prêts et libres)')), proposables.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Aucun bloc pr\xEAt et libre. Un bloc doit \xEAtre test\xE9 ou analys\xE9 (onglet Bouteilles et gaz) avant d'aller dans une charge.") : /*#__PURE__*/React.createElement("div", {
+    className: "liste-blocs-charge"
+  }, proposables.map(b => /*#__PURE__*/React.createElement("label", {
+    key: b.id,
+    className: "case"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: edition.blocIds.includes(b.id),
+    disabled: blocsFiges,
+    onChange: () => basculerBloc(b.id)
+  }), /*#__PURE__*/React.createElement("strong", null, b.numero), " ", Melange.nomMelange(b.o2, b.he), b.pression != null ? ` · ${b.pression} b` : '', b.volume ? ` · ${b.volume} L` : '', /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, b.proprietaire)))))), etape && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Charge ${etape.numero} : ${etape.libelle.toLowerCase()}`,
+    onFermer: () => setEtape(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setEtape(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: avancer
+    }, "Enregistrer"))
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure",
+    aide: "Maintenant par d\xE9faut ; modifiable si l'\xE9tape a eu lieu plus t\xF4t."
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: etape.heure,
+    onChange: e => setEtape({
+      ...etape,
+      heure: e.target.value
+    })
+  }))));
+};
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['mc', '📋 Main courante plongée']];
+const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
 const Secours = ({
   id,
   onRetour,
@@ -2215,6 +2474,11 @@ const Secours = ({
     montrer: montrer,
     verrouille: verrouille
   }), onglet === 'gaz' && /*#__PURE__*/React.createElement(Gaz, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
+  }), onglet === 'charges' && /*#__PURE__*/React.createElement(Charges, {
     etat: etat,
     agir: agir,
     montrer: montrer,
