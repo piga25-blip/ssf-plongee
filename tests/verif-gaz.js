@@ -57,9 +57,12 @@ ok('bloc ajouté : à analyser, donc pas utilisable', () => {
 });
 
 ok('analyse simple : prêt et ligne Gaz à envoyer', () => {
-    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 21, he: 0 }, T('08:20')), 'qui');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 21, he: 0, verificateur: 'Anne', trsp: 'Marc' }, T('08:20')), 'gestionnaire');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 21, he: 0, par: 'Jean', trsp: 'Marc' }, T('08:20')), 'vérificateur');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 21, he: 0, par: 'Jean', verificateur: 'Anne' }, T('08:20')), 'TRSP');
     refuse(() => appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: 70, he: 40, par: 'Jean' }, T('08:20')), '100 %');
-    const a = appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: '20,9', he: 0, par: 'Jean' }, T('08:20'));
+    const a = appliquer(e, { type: 'bloc-analyser', id: 'B1', o2: '20,9', he: 0, par: 'Jean', verificateur: 'Anne', trsp: 'Marc' }, T('08:20'));
+    assert.ok(a.mainCourante.lignes.at(-1).texte.endsWith('(gestionnaire Jean, vérificateur Anne, TRSP Marc)'));
     assert.strictEqual(a.blocs[0].etat, 'pret');
     assert.strictEqual(a.blocs[0].o2, 20.9);
     assert.strictEqual(blocUtilisable(a, 'B1').ok, true);
@@ -83,10 +86,12 @@ ok('validation refusée sans les étapes, ou si les deux analyses diffèrent', (
     e = appliquer(e, { type: 'fabrication-modifier', id: 'G1', champs: { etapes: etapesOui, analyse1: { heure: '10:00', o2: '18.2', he: '44' }, analyse2: { heure: '10:30', o2: '19.6', he: '44' } } }, T('10:31'));
     refuse(() => appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { responsable: 'Paul' } }, T('10:31')), 'diffèrent');
     refuse(() => appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { analyse2: { o2: '18.4' } } }, T('10:32')), 'responsable');
+    refuse(() => appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { analyse2: { o2: '18.4', he: '44.5' }, responsable: 'Paul', gestionnaire: 'Jean' } }, T('10:33')), 'TRSP');
 });
 
 ok('fiche validée : bloc prêt avec la 2nde analyse, ligne Gaz, fiche figée', () => {
-    e = appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { analyse2: { o2: '18.4', he: '44.5' }, responsable: 'Paul' } }, T('10:35'));
+    e = appliquer(e, { type: 'fabrication-valider', id: 'G1', champs: { analyse2: { o2: '18.4', he: '44.5' }, responsable: 'Paul', gestionnaire: 'Jean', verificateur: 'Anne', trsp: 'Marc' } }, T('10:35'));
+    assert.strictEqual(e.blocs[0].derniereAnalyse.trsp, 'Marc');
     const b = e.blocs[0];
     assert.deepStrictEqual([b.etat, b.o2, b.he, b.pression], ['pret', 18.4, 44.5, 198]);
     assert.strictEqual(e.fabrications[0].statut, 'validee');
@@ -127,14 +132,14 @@ ok('blocs d\'air : à tester à l\'arrivée, puis regonflages prêts sans nouvea
     assert.strictEqual(blocUtilisable(e, a1.id).ok, false);
     assert.strictEqual(e.mainCourante.lignes.length, n0);
     // test de l'air : O2 hors de 20,5-21,5 % refusé
-    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '19.8', he: 0, par: 'Jean', controle: 'air', verificateur: 'Anne', trsp: 'Marc' }, T('11:25')), 'non conforme');
-    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', trsp: 'Marc' }, T('11:25')), 'vérificateur');
-    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', verificateur: 'Anne' }, T('11:25')), 'TRSP');
-    e = appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', verificateur: 'Anne', trsp: 'Marc' }, T('11:25'));
-    assert.deepStrictEqual([e.blocs.find(b => b.id === a1.id).derniereAnalyse.verificateur, e.blocs.find(b => b.id === a1.id).derniereAnalyse.trsp], ['Anne', 'Marc']);
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '19.8', he: 0, par: 'Jean', controle: 'air', responsable: 'Paul' }, T('11:25')), 'non conforme');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air' }, T('11:25')), 'responsable gonflage');
+    refuse(() => appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, controle: 'air', responsable: 'Paul' }, T('11:25')), 'fait le test');
+    e = appliquer(e, { type: 'bloc-analyser', id: a1.id, o2: '20,9', he: 0, par: 'Jean', controle: 'air', responsable: 'Paul' }, T('11:25'));
+    assert.deepStrictEqual([e.blocs.find(b => b.id === a1.id).derniereAnalyse.type, e.blocs.find(b => b.id === a1.id).derniereAnalyse.responsable], ['air', 'Paul']);
     const t = e.blocs.find(b => b.id === a1.id);
     assert.deepStrictEqual([t.etat, t.o2, !!t.gonflageAir], ['pret', 20.9, true]);
-    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, 'Bloc A1 de Luc MARTIN : air testé (O2 20.9 %), 230 b : prêt (gestionnaire Jean, vérificateur Anne, TRSP Marc)');
+    assert.strictEqual(e.mainCourante.lignes.at(-1).texte, 'Bloc A1 de Luc MARTIN : air testé (O2 20.9 %), 230 b par Jean : prêt (responsable gonflage Paul)');
     // regonflage d'un bloc testé : prêt ; d'un bloc jamais testé : à tester
     e = appliquer(e, { type: 'bloc-gonfler-air', id: a1.id, pression: '220' }, T('14:00'));
     assert.deepStrictEqual([e.blocs.find(b => b.id === a1.id).etat, e.blocs.find(b => b.id === a1.id).pression], ['pret', 220]);

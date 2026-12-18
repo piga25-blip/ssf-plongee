@@ -12,7 +12,8 @@
 //   blocs         [{ id, numero, volume, proprietaire, pressionService, pression, o2, he, etat, derniereAnalyse, motifRetrait, notes }]
 //                 etat : 'a-analyser' | 'en-fabrication' | 'pret' | 'retire' ; seul un bloc « pret » est utilisable
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
-//                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, statut, creeLe }]  (fiche SSF 090)
+//                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp, statut, creeLe }]  (fiche SSF 090)
+//                 noms : air → « fait par » + responsable gonflage ; mélange → gestionnaire, vérificateur, TRSP
 //
 // Main courante plongée (SSF 092) : lignes PLG-001, PLG-002… Seules les catégories Gaz, Charges et
 // Incident sont destinées au PC (envoi « a-envoyer », puis « envoyee » au lot 5) ; les autres
@@ -223,7 +224,7 @@ const FABRICATION_VIDE = () => ({
     etapes: Object.fromEntries(ETAPES_090.map(([k]) => [k, { ok: null, bars: '' }])),
     fabriqueLe: '', homogeneisation: null, dureeHomogeneisation: '',
     analyse1: { heure: '', o2: '', he: '' }, analyse2: { heure: '', o2: '', he: '' },
-    responsable: '',
+    responsable: '', gestionnaire: '', verificateur: '', trsp: '',
 });
 
 // Fusionne les champs saisis dans la fiche (tout reste en texte tant que la fiche n'est pas validée)
@@ -231,7 +232,7 @@ const champsFabrication = (c, avant) => {
     const f = { ...avant };
     const sous = (k, cles) => { if (c[k]) f[k] = { ...avant[k], ...Object.fromEntries(cles.filter(x => x in c[k]).map(x => [x, texteNet(c[k][x])])) }; };
     if ('utilisateur' in c) f.utilisateur = texteNet(c.utilisateur);
-    if ('responsable' in c) f.responsable = texteNet(c.responsable);
+    ['responsable', 'gestionnaire', 'verificateur', 'trsp'].forEach(k => { if (k in c) f[k] = texteNet(c[k]); });
     if ('fabriqueLe' in c) f.fabriqueLe = texteNet(c.fabriqueLe);
     if ('dureeHomogeneisation' in c) f.dureeHomogeneisation = texteNet(c.dureeHomogeneisation);
     if ('homogeneisation' in c) f.homogeneisation = c.homogeneisation === null ? null : !!c.homogeneisation;
@@ -408,22 +409,22 @@ const appliquer = (etatRecu, action, maintenant) => {
                 throw refus(`Air non conforme (O2 ${t.o2} % : attendu entre ${AIR_ADMIS.min} et ${AIR_ADMIS.max} %). Refaites le test ; si l'écart se confirme, mettez le bloc hors service.`);
             }
             const par = texteNet(action.par);
-            if (!par) throw refus(testAir ? 'Indiquez le gestionnaire.' : 'Indiquez qui a fait l\'analyse.');
-            // Test de l'air : gestionnaire, vérificateur et TRSP nommés
-            const verificateur = texteNet(action.verificateur);
-            const trsp = texteNet(action.trsp);
-            if (testAir && !verificateur) throw refus('Indiquez le vérificateur.');
-            if (testAir && !trsp) throw refus('Indiquez le TRSP.');
-            const noms = testAir ? { verificateur, trsp } : {};
+            if (!par) throw refus(testAir ? 'Indiquez qui a fait le test.' : 'Indiquez le gestionnaire.');
+            // Air : fait par + responsable gonflage ; mélange : gestionnaire + vérificateur + TRSP
+            const [responsable, verificateur, trsp] = [action.responsable, action.verificateur, action.trsp].map(texteNet);
+            if (testAir && !responsable) throw refus('Indiquez le responsable gonflage.');
+            if (!testAir && !verificateur) throw refus('Indiquez le vérificateur.');
+            if (!testAir && !trsp) throw refus('Indiquez le TRSP.');
+            const noms = testAir ? { type: 'air', responsable } : { type: 'melange', verificateur, trsp };
             const pression = nombre(action.pression, 'Pression', { max: 400, vide: true });
             const heure = heureValide(action.heure, maintenant);
             const pret = { ...b, ...t, pression: pression ?? b.pression, etat: 'pret', derniereAnalyse: { heure, ...t, par, ...noms }, gonflageAir: testAir ? b.gonflageAir || { heure } : null };
             if (testAir) {
                 return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
-                    `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} : air testé (O2 ${t.o2} %)${pret.pression ? `, ${pret.pression} b` : ''} : prêt (gestionnaire ${par}, vérificateur ${verificateur}, TRSP ${trsp})`);
+                    `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} : air testé (O2 ${t.o2} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt (responsable gonflage ${responsable})`);
             }
             return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
-                `Bloc ${b.numero} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt`);
+                `Bloc ${b.numero} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} : prêt (gestionnaire ${par}, vérificateur ${verificateur}, TRSP ${trsp})`);
         }
 
         // Regonflé à l'air au compresseur : prêt sans nouveau test s'il a déjà été testé ou analysé, sinon à tester
@@ -492,13 +493,14 @@ const appliquer = (etatRecu, action, maintenant) => {
                 throw refus(`Les deux analyses diffèrent (O2 ${a1.o2}/${a2.o2} %, He ${a1.he}/${a2.he} %) : homogénéisez et refaites une analyse.`);
             }
             if (!f.responsable) throw refus('Le responsable du gonflage doit être nommé.');
+            if (!f.gestionnaire || !f.verificateur || !f.trsp) throw refus('Le gestionnaire, le vérificateur et le TRSP doivent être nommés.');
             const pression = nombre(f.etapes.verifFinale.bars || f.cible.pression, 'Pression finale', { min: 1, max: 400 });
             const b = trouverBloc(etat, f.blocId);
             const heureAnalyse = heureDuJour(f.analyse2.heure, maintenant);
-            const bloc = { ...b, ...a2, pression, etat: 'pret', derniereAnalyse: { heure: heureAnalyse, ...a2, par: f.responsable }, gonflageAir: null };
+            const bloc = { ...b, ...a2, pression, etat: 'pret', derniereAnalyse: { heure: heureAnalyse, ...a2, type: 'melange', par: f.gestionnaire, responsable: f.responsable, verificateur: f.verificateur, trsp: f.trsp }, gonflageAir: null };
             let suivant = remplacerFabrication(remplacerBloc(etat, bloc), { ...f, statut: 'validee', valideeLe: maintenant });
             return ecrireMC(suivant, maintenant, 'Gaz',
-                `Bloc ${b.numero} : ${nomMelange(a2.o2, a2.he)} fabriqué${f.utilisateur ? ` pour ${f.utilisateur}` : ''}, 2 analyses (O2 ${a2.o2} %, He ${a2.he} %), ${pression} b, prêt (responsable gonflage : ${f.responsable})`);
+                `Bloc ${b.numero} : ${nomMelange(a2.o2, a2.he)} fabriqué${f.utilisateur ? ` pour ${f.utilisateur}` : ''}, 2 analyses (O2 ${a2.o2} %, He ${a2.he} %), ${pression} b, prêt (responsable gonflage ${f.responsable} ; gestionnaire ${f.gestionnaire}, vérificateur ${f.verificateur}, TRSP ${f.trsp})`);
         }
 
         case 'fabrication-abandonner': {

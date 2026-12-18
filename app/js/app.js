@@ -1293,7 +1293,10 @@ const Fiche090 = ({
       dureeHomogeneisation,
       analyse1,
       analyse2,
-      responsable
+      responsable,
+      gestionnaire,
+      verificateur,
+      trsp
     } = f;
     return {
       utilisateur,
@@ -1306,7 +1309,10 @@ const Fiche090 = ({
       dureeHomogeneisation,
       analyse1,
       analyse2,
-      responsable
+      responsable,
+      gestionnaire,
+      verificateur,
+      trsp
     };
   };
   const enregistrer = () => agir({
@@ -1575,9 +1581,38 @@ const Fiche090 = ({
       ...f,
       responsable: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement("p", {
+  }))), /*#__PURE__*/React.createElement("fieldset", null, /*#__PURE__*/React.createElement("legend", null, "Validation du m\xE9lange"), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Gestionnaire"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: f.gestionnaire || '',
+    disabled: lectureSeule,
+    onChange: e => setF({
+      ...f,
+      gestionnaire: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "V\xE9rificateur"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: f.verificateur || '',
+    disabled: lectureSeule,
+    onChange: e => setF({
+      ...f,
+      verificateur: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "TRSP"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: f.trsp || '',
+    disabled: lectureSeule,
+    onChange: e => setF({
+      ...f,
+      trsp: e.target.value
+    })
+  })))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "\xAB Valider \xBB demande les six \xE9tapes \xE0 OUI, deux analyses concordantes (\xE9cart d'au plus 1 point d'O2 et 2 points d'h\xE9lium) et le responsable du gonflage. Le bloc prend alors la 2nde analyse et devient \xAB pr\xEAt \xBB."));
+  }, "\xAB Valider \xBB demande les six \xE9tapes \xE0 OUI, deux analyses concordantes (\xE9cart d'au plus 1 point d'O2 et 2 points d'h\xE9lium), le responsable du gonflage, le gestionnaire, le v\xE9rificateur et le TRSP. Le bloc prend alors la 2nde analyse et devient \xAB pr\xEAt \xBB."));
 };
 
 // --------------------------------------------------------------- onglet
@@ -1637,12 +1672,23 @@ const Gaz = ({
     }
     agir({
       type: 'fabrication-creer',
-      blocId: b.id
+      blocId: b.id,
+      champs: {
+        gestionnaire: etat.secours.gestionnaire,
+        ...nomsMelange()
+      }
     }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
   };
-  // Vérificateur et TRSP repris du dernier test de l'air du secours
-  const nomsDuDernierTest = () => {
-    const d = blocs.map(b => b.derniereAnalyse).filter(a => a && a.trsp).sort((a, b) => a.heure < b.heure ? 1 : -1)[0];
+  // Noms repris du dernier contrôle du même genre sur ce secours
+  const dernier = genre => blocs.map(b => b.derniereAnalyse).filter(a => a && a.type === genre).sort((a, b) => a.heure < b.heure ? 1 : -1)[0];
+  const nomsAir = () => {
+    const d = dernier('air');
+    return {
+      responsable: d ? d.responsable : ''
+    };
+  };
+  const nomsMelange = () => {
+    const d = dernier('melange');
     return {
       verificateur: d ? d.verificateur : '',
       trsp: d ? d.trsp : ''
@@ -1713,11 +1759,11 @@ const Gaz = ({
       className: "discret-texte"
     }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.gonflageAir ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.gonflageAir.heure, maintenant), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, "air, compresseur"), b.derniereAnalyse && b.derniereAnalyse.trsp && /*#__PURE__*/React.createElement("div", {
+    }, "air, compresseur"), b.derniereAnalyse && b.derniereAnalyse.type === 'air' && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, "test\xE9 : ", b.derniereAnalyse.par, ", v\xE9rif. ", b.derniereAnalyse.verificateur, ", TRSP ", b.derniereAnalyse.trsp)) : b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
+    }, "test\xE9 par ", b.derniereAnalyse.par, ", resp. gonflage ", b.derniereAnalyse.responsable)) : b.derniereAnalyse ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.derniereAnalyse.heure, maintenant), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, b.derniereAnalyse.trsp ? `testé : ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`)) : '—'), /*#__PURE__*/React.createElement("td", {
+    }, b.derniereAnalyse.trsp ? `gest. ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`)) : '—'), /*#__PURE__*/React.createElement("td", {
       className: "actions-ligne non-imprime"
     }, !verrouille && b.etat !== 'retire' && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -1737,7 +1783,7 @@ const Gaz = ({
         pression: b.pression ?? '',
         par: etat.secours.gestionnaire,
         controle: 'air',
-        ...nomsDuDernierTest()
+        ...nomsAir()
       })
     }, "Tester"), b.etat === 'a-analyser' && !b.gonflageAir && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -1747,7 +1793,8 @@ const Gaz = ({
         o2: '',
         he: '',
         pression: b.pression ?? '',
-        par: etat.secours.gestionnaire
+        par: etat.secours.gestionnaire,
+        ...nomsMelange()
       })
     }, "Analyser"), /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -1938,7 +1985,7 @@ const Gaz = ({
   }))), /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Gestionnaire"
+    label: "Fait par"
   }, /*#__PURE__*/React.createElement("input", {
     value: analyse.par,
     onChange: e => setAnalyse({
@@ -1946,24 +1993,16 @@ const Gaz = ({
       par: e.target.value
     })
   })), /*#__PURE__*/React.createElement(Champ, {
-    label: "V\xE9rificateur"
+    label: "Responsable gonflage"
   }, /*#__PURE__*/React.createElement("input", {
-    value: analyse.verificateur,
+    value: analyse.responsable,
     onChange: e => setAnalyse({
       ...analyse,
-      verificateur: e.target.value
-    })
-  })), /*#__PURE__*/React.createElement(Champ, {
-    label: "TRSP"
-  }, /*#__PURE__*/React.createElement("input", {
-    value: analyse.trsp,
-    onChange: e => setAnalyse({
-      ...analyse,
-      trsp: e.target.value
+      responsable: e.target.value
     })
   }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, \xE0 l'arriv\xE9e du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test. Les trois noms sont obligatoires ; v\xE9rificateur et TRSP sont repris du test pr\xE9c\xE9dent.")), analyse && analyse.controle !== 'air' && /*#__PURE__*/React.createElement(Fenetre, {
+  }, "Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, \xE0 l'arriv\xE9e du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test. Le responsable gonflage est repris du test pr\xE9c\xE9dent.")), analyse && analyse.controle !== 'air' && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Analyse du bloc ${blocDe(analyse.id).numero}`,
     onFermer: () => setAnalyse(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
@@ -2008,15 +2047,33 @@ const Gaz = ({
       ...analyse,
       pression: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement(Champ, {
-    label: "Analyse faite par"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Gestionnaire"
   }, /*#__PURE__*/React.createElement("input", {
     value: analyse.par,
     onChange: e => setAnalyse({
       ...analyse,
       par: e.target.value
     })
-  })), analyse.o2 !== '' && /*#__PURE__*/React.createElement("p", {
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "V\xE9rificateur"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: analyse.verificateur,
+    onChange: e => setAnalyse({
+      ...analyse,
+      verificateur: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "TRSP"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: analyse.trsp,
+    onChange: e => setAnalyse({
+      ...analyse,
+      trsp: e.target.value
+    })
+  }))), analyse.o2 !== '' && /*#__PURE__*/React.createElement("p", {
     className: "aide"
   }, "M\xE9lange : ", /*#__PURE__*/React.createElement("strong", null, Melange.nomMelange(String(analyse.o2).replace(',', '.'), String(analyse.he).replace(',', '.')))), /*#__PURE__*/React.createElement("p", {
     className: "aide"

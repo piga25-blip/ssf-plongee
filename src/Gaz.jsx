@@ -95,8 +95,8 @@ const Fiche090 = ({ fabrication, bloc, agir, montrer, onFermer, lectureSeule }) 
     const etape = (k, v) => setF({ ...f, etapes: { ...f.etapes, [k]: { ...f.etapes[k], ...v } } });
     const calcul = Melange.calculer(f.initial, f.cible);
     const changes = () => {
-        const { utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe, homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable } = f;
-        return { utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe, homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable };
+        const { utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe, homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp } = f;
+        return { utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe, homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp };
     };
     const enregistrer = () => agir({ type: 'fabrication-modifier', id: f.id, champs: changes() }).then(() => { montrer('Fiche enregistrée'); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
     const valider = () => agir({ type: 'fabrication-valider', id: f.id, champs: changes() }).then(() => { montrer(`Bloc ${bloc.numero} prêt`); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
@@ -204,7 +204,15 @@ const Fiche090 = ({ fabrication, bloc, agir, montrer, onFermer, lectureSeule }) 
                 </div>
                 <Champ label="Responsable gonflage"><input value={f.responsable} disabled={lectureSeule} onChange={e => setF({ ...f, responsable: e.target.value })} /></Champ>
             </fieldset>
-            <p className="aide">« Valider » demande les six étapes à OUI, deux analyses concordantes (écart d'au plus 1 point d'O2 et 2 points d'hélium) et le responsable du gonflage. Le bloc prend alors la 2nde analyse et devient « prêt ».</p>
+            <fieldset>
+                <legend>Validation du mélange</legend>
+                <div className="ligne-champs">
+                    <Champ label="Gestionnaire"><input value={f.gestionnaire || ''} disabled={lectureSeule} onChange={e => setF({ ...f, gestionnaire: e.target.value })} /></Champ>
+                    <Champ label="Vérificateur"><input value={f.verificateur || ''} disabled={lectureSeule} onChange={e => setF({ ...f, verificateur: e.target.value })} /></Champ>
+                    <Champ label="TRSP"><input value={f.trsp || ''} disabled={lectureSeule} onChange={e => setF({ ...f, trsp: e.target.value })} /></Champ>
+                </div>
+            </fieldset>
+            <p className="aide">« Valider » demande les six étapes à OUI, deux analyses concordantes (écart d'au plus 1 point d'O2 et 2 points d'hélium), le responsable du gonflage, le gestionnaire, le vérificateur et le TRSP. Le bloc prend alors la 2nde analyse et devient « prêt ».</p>
         </Fenetre>
     );
 };
@@ -236,13 +244,12 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
     const fabriquer = (b) => {
         const enCours = fabrications.find(f => f.blocId === b.id && f.statut === 'en-cours');
         if (enCours) { setFiche(enCours.id); return; }
-        agir({ type: 'fabrication-creer', blocId: b.id }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
+        agir({ type: 'fabrication-creer', blocId: b.id, champs: { gestionnaire: etat.secours.gestionnaire, ...nomsMelange() } }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
     };
-    // Vérificateur et TRSP repris du dernier test de l'air du secours
-    const nomsDuDernierTest = () => {
-        const d = blocs.map(b => b.derniereAnalyse).filter(a => a && a.trsp).sort((a, b) => (a.heure < b.heure ? 1 : -1))[0];
-        return { verificateur: d ? d.verificateur : '', trsp: d ? d.trsp : '' };
-    };
+    // Noms repris du dernier contrôle du même genre sur ce secours
+    const dernier = (genre) => blocs.map(b => b.derniereAnalyse).filter(a => a && a.type === genre).sort((a, b) => (a.heure < b.heure ? 1 : -1))[0];
+    const nomsAir = () => { const d = dernier('air'); return { responsable: d ? d.responsable : '' }; };
+    const nomsMelange = () => { const d = dernier('melange'); return { verificateur: d ? d.verificateur : '', trsp: d ? d.trsp : '' }; };
     const supprimer = async (b) => {
         if (!(await confirmer(`Supprimer le bloc ${b.numero} du registre ?\nSeulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service ».`, { bouton: 'Supprimer', danger: true }))) return;
         agir({ type: 'bloc-supprimer', id: b.id }).then(() => montrer(`Bloc ${b.numero} supprimé`)).catch(e => montrer(e.message, 'erreur'));
@@ -282,13 +289,13 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                     <td>{b.pression != null ? `${b.pression} b` : '—'}</td>
                                     <td><Badge type={type}>{libelle}</Badge>{b.motifRetrait && <div className="discret-texte">{b.motifRetrait}</div>}</td>
                                     <td>{b.gonflageAir ? <>{heureEtJour(b.gonflageAir.heure, maintenant)}<div className="discret-texte">air, compresseur</div>
-                                        {b.derniereAnalyse && b.derniereAnalyse.trsp && <div className="discret-texte">testé : {b.derniereAnalyse.par}, vérif. {b.derniereAnalyse.verificateur}, TRSP {b.derniereAnalyse.trsp}</div>}</>
-                                        : b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">{b.derniereAnalyse.trsp ? `testé : ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`}</div></> : '—'}</td>
+                                        {b.derniereAnalyse && b.derniereAnalyse.type === 'air' && <div className="discret-texte">testé par {b.derniereAnalyse.par}, resp. gonflage {b.derniereAnalyse.responsable}</div>}</>
+                                        : b.derniereAnalyse ? <>{heureEtJour(b.derniereAnalyse.heure, maintenant)}<div className="discret-texte">{b.derniereAnalyse.trsp ? `gest. ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`}</div></> : '—'}</td>
                                     <td className="actions-ligne non-imprime">
                                         {!verrouille && b.etat !== 'retire' && <>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn petit" title="Gonflé (ou regonflé) à l'air au compresseur" onClick={() => setGonflage({ id: b.id, pression: b.pression ?? '' })}>Air</button>}
-                                            {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air', ...nomsDuDernierTest() })}>Tester</button>}
-                                            {b.etat === 'a-analyser' && !b.gonflageAir && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire })}>Analyser</button>}
+                                            {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air', ...nomsAir() })}>Tester</button>}
+                                            {b.etat === 'a-analyser' && !b.gonflageAir && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire, ...nomsMelange() })}>Analyser</button>}
                                             <button type="button" className="btn petit" onClick={() => fabriquer(b)}>{b.etat === 'en-fabrication' ? 'Fiche 090' : 'Fabriquer'}</button>
                                             <button type="button" className="btn petit" onClick={() => setEdition({ id: b.id, numero: b.numero, volume: b.volume ?? '', participantId: b.participantId || null, proprietaire: b.participantId ? '' : b.proprietaire, pressionService: b.pressionService ?? '', pression: b.pression ?? '', notes: b.notes })}>Modifier</button>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn discret petit" title="Bloc défectueux, épreuve dépassée… (noté dans la main courante)" onClick={() => retirer(b)}>Hors service</button>}
@@ -355,11 +362,10 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                         <Champ label="Pression (b)"><input inputMode="decimal" value={analyse.pression} onChange={e => setAnalyse({ ...analyse, pression: e.target.value })} /></Champ>
                     </div>
                     <div className="ligne-champs">
-                        <Champ label="Gestionnaire"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
-                        <Champ label="Vérificateur"><input value={analyse.verificateur} onChange={e => setAnalyse({ ...analyse, verificateur: e.target.value })} /></Champ>
-                        <Champ label="TRSP"><input value={analyse.trsp} onChange={e => setAnalyse({ ...analyse, trsp: e.target.value })} /></Champ>
+                        <Champ label="Fait par"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
+                        <Champ label="Responsable gonflage"><input value={analyse.responsable} onChange={e => setAnalyse({ ...analyse, responsable: e.target.value })} /></Champ>
                     </div>
-                    <p className="aide">Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, à l'arrivée du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test. Les trois noms sont obligatoires ; vérificateur et TRSP sont repris du test précédent.</p>
+                    <p className="aide">Air attendu : O2 entre 20,5 et 21,5 %. Ce test se fait une fois, à l'arrivée du bloc ; ensuite ses regonflages au compresseur ne demandent plus de test. Le responsable gonflage est repris du test précédent.</p>
                 </Fenetre>
             )}
             {analyse && analyse.controle !== 'air' && (
@@ -371,7 +377,11 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                         <Champ label="He (%)"><input inputMode="decimal" value={analyse.he} onChange={e => setAnalyse({ ...analyse, he: e.target.value })} placeholder="0" /></Champ>
                         <Champ label="Pression (b)"><input inputMode="decimal" value={analyse.pression} onChange={e => setAnalyse({ ...analyse, pression: e.target.value })} /></Champ>
                     </div>
-                    <Champ label="Analyse faite par"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
+                    <div className="ligne-champs">
+                        <Champ label="Gestionnaire"><input value={analyse.par} onChange={e => setAnalyse({ ...analyse, par: e.target.value })} /></Champ>
+                        <Champ label="Vérificateur"><input value={analyse.verificateur} onChange={e => setAnalyse({ ...analyse, verificateur: e.target.value })} /></Champ>
+                        <Champ label="TRSP"><input value={analyse.trsp} onChange={e => setAnalyse({ ...analyse, trsp: e.target.value })} /></Champ>
+                    </div>
                     {analyse.o2 !== '' && <p className="aide">Mélange : <strong>{Melange.nomMelange(String(analyse.o2).replace(',', '.'), String(analyse.he).replace(',', '.'))}</strong></p>}
                     <p className="aide">Pour un bloc déjà rempli. Pour une fabrication, utilisez « Fabriquer » (fiche SSF 090, deux analyses).</p>
                 </Fenetre>
