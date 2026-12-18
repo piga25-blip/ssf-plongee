@@ -25,13 +25,13 @@ ok('équipe préparée : plongeurs présents, blocs prêts et libres, kit hors r
     refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P3', lignes: [] }] } }, T('09:00')), 'pas inscrit comme plongeur');
     refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P2', lignes: [{ blocId: 'B3' }] }] } }, T('09:00')), 'analyse validée');
     refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P1', lignes: [{ blocId: 'B1' }, { blocId: 'B1' }] }] } }, T('09:00')), 'deux fois');
-    e = appliquer(e, { type: 'equipe-ajouter', champs: { objectif: 'Explorer le S2', membres: membres(false) } }, T('09:00'));
+    e = appliquer(e, { type: 'equipe-ajouter', champs: { objectif: 'Explorer le S2', equipePC: 'Équipe 2', membres: membres(false) } }, T('09:00'));
     assert.deepStrictEqual([e.equipes[0].id, e.equipes[0].numero, e.equipes[0].membres[1].lignes[0].kit], ['E1', 1, 'Recycleur JJ']);
     assert.strictEqual(equipeDuBloc(e, 'B1').id, 'E1');
-    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P1', lignes: [] }] } }, T('09:01')), 'déjà dans l\'équipe 1');
-    refuse(() => appliquer(e, { type: 'charge-ajouter', champs: { description: 'x', blocIds: ['B1'] } }, T('09:01')), 'équipe 1');
-    refuse(() => appliquer(e, { type: 'bloc-gonfler-air', id: 'B1' }, T('09:01')), 'équipe 1');
-    refuse(() => appliquer(e, { type: 'participant-depart', id: 'P1' }, T('09:01')), 'équipe 1');
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P1', lignes: [] }] } }, T('09:01')), 'déjà dans l\'équipe PL 1');
+    refuse(() => appliquer(e, { type: 'charge-ajouter', champs: { description: 'x', blocIds: ['B1'] } }, T('09:01')), 'équipe PL 1');
+    refuse(() => appliquer(e, { type: 'bloc-gonfler-air', id: 'B1' }, T('09:01')), 'équipe PL 1');
+    refuse(() => appliquer(e, { type: 'participant-depart', id: 'P1' }, T('09:01')), 'équipe PL 1');
 });
 
 ok('entrée refusée sans contrôle du matériel, sans un seul chef, sans sortie estimée', () => {
@@ -39,14 +39,15 @@ ok('entrée refusée sans contrôle du matériel, sans un seul chef, sans sortie
     e = appliquer(e, { type: 'equipe-modifier', id: 'E1', champs: { membres: membres(true).map(m => ({ ...m, role: 'equipier' })) } }, T('09:31'));
     refuse(() => appliquer(e, { type: 'equipe-entree', id: 'E1', heureSortieEstimee: T('11:00') }, T('09:32')), 'un seul');
     e = appliquer(e, { type: 'equipe-modifier', id: 'E1', champs: { membres: membres(true) } }, T('09:33'));
-    refuse(() => appliquer(e, { type: 'equipe-entree', id: 'E1' }, T('09:34')), 'sortie estimée');
-    refuse(() => appliquer(e, { type: 'equipe-entree', id: 'E1', heure: T('09:40'), heureSortieEstimee: T('09:30') }, T('09:41')), 'après l\'entrée');
+    refuse(() => appliquer(e, { type: 'equipe-entree', id: 'E1' }, T('09:34')), 'fin de plongée estimée');
+    refuse(() => appliquer(e, { type: 'equipe-entree', id: 'E1', heure: T('09:40'), heureSortieEstimee: T('09:30') }, T('09:41')), 'après le début');
 });
 
 ok('entrée : ligne Équipes à envoyer au PC, pression et mélange figés, composition figée', () => {
     e = appliquer(e, { type: 'equipe-entree', id: 'E1', heure: T('09:40'), heureSortieEstimee: T('11:10') }, T('09:41'));
     const l = e.mainCourante.lignes.at(-1);
     assert.deepStrictEqual([l.categorie, l.envoi], ['Équipes', 'a-envoyer']);
+    assert.ok(l.texte.startsWith('Équipe PL 1 (Équipe 2 au PC) : début de plongée à '), l.texte);
     assert.ok(l.texte.includes('Explorer le S2 — Luc MARTIN (chef), Christophe VICTOR'));
     assert.deepStrictEqual([e.equipes[0].membres[0].lignes[0].pression, e.equipes[0].membres[0].lignes[0].melange], ['230', 'Air']);
     refuse(() => appliquer(e, { type: 'equipe-modifier', id: 'E1', champs: { membres: membres(true) } }, T('09:50')), 'composition');
@@ -54,7 +55,7 @@ ok('entrée : ligne Équipes à envoyer au PC, pression et mélange figés, comp
 });
 
 ok('sortie : intervalle de surface des plongeurs démarré, blocs et plongeurs libérés', () => {
-    refuse(() => appliquer(e, { type: 'equipe-sortie', id: 'E1', heure: T('09:00') }, T('10:55')), 'avant l\'entrée');
+    refuse(() => appliquer(e, { type: 'equipe-sortie', id: 'E1', heure: T('09:00') }, T('10:55')), 'avant le début');
     e = appliquer(e, { type: 'equipe-sortie', id: 'E1', heure: T('10:50'), conclusion: 'S2 reconnu' }, T('10:55'));
     assert.deepStrictEqual(e.participants.slice(0, 2).map(p => p.derniereSortie), [T('10:50'), T('10:50')]);
     assert.strictEqual(e.equipes[0].conclusion, 'S2 reconnu');

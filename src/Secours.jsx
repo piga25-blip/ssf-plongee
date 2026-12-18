@@ -1,7 +1,7 @@
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
 const ONGLETS = [
     ['participants', '🤿 Plongeurs et porteurs'],
-    ['equipes', '🌊 Équipes'],
+    ['equipes', '🌊 Équipes plongée'],
     ['gaz', '🧪 Bouteilles et gaz'],
     ['charges', '📦 Charges'],
     ['mc', '📋 Main courante plongée'],
@@ -64,7 +64,7 @@ const Secours = ({ id, onRetour, montrer }) => {
             <div className="imprime-seulement entete-impression">SSF Plongée — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
             {(etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee)).map(q => (
                 <div key={q.id} className="bandeau-retard non-imprime" role="alert">
-                    ⚠ Équipe {q.numero} en retard de {duree(maintenant - new Date(q.heureSortieEstimee))} (sortie estimée {heureCourte(q.heureSortieEstimee)})
+                    ⚠ Équipe PL {q.numero} en retard de {duree(maintenant - new Date(q.heureSortieEstimee))} (fin de plongée estimée {heureCourte(q.heureSortieEstimee)})
                     {onglet !== 'equipes' && <button type="button" className="btn petit" onClick={() => setOnglet('equipes')}>Voir les équipes</button>}
                 </div>
             ))}

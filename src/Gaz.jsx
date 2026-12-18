@@ -224,7 +224,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
         const c = chargeActiveDuBloc(etat, b.id);
         if (c) return `📦 charge ${c.numero}`;
         const q = equipeActiveDuBloc(etat, b.id);
-        return q ? `🤿 équipe ${q.numero}` : null;
+        return q ? `🤿 équipe PL ${q.numero}` : null;
     };
     const maintenant = useMaintenant();
     const [edition, setEdition] = useState(null);      // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }

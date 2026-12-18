@@ -670,7 +670,7 @@ const Participants = ({
       className: "alerte"
     }, "non renseign\xE9")), /*#__PURE__*/React.createElement("td", null, heureEtJour(p.arrivee, maintenant), equipeActiveDuPlongeur(etat, p.id) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Badge, {
       type: equipeActiveDuPlongeur(etat, p.id).entree ? 'eau' : ''
-    }, equipeActiveDuPlongeur(etat, p.id).entree ? '🌊 dans l\'eau' : '🤿', " \xB7 \xE9quipe ", equipeActiveDuPlongeur(etat, p.id).numero)), p.depart && /*#__PURE__*/React.createElement("div", {
+    }, equipeActiveDuPlongeur(etat, p.id).entree ? '🌊 en plongée' : '🤿', " \xB7 \xE9quipe PL ", equipeActiveDuPlongeur(etat, p.id).numero)), p.depart && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
     }, "parti \xE0 ", heureEtJour(p.depart, maintenant))), /*#__PURE__*/React.createElement("td", null, p.role !== 'plongeur' ? /*#__PURE__*/React.createElement("span", {
       className: "discret-texte"
@@ -1629,7 +1629,7 @@ const Gaz = ({
     const c = chargeActiveDuBloc(etat, b.id);
     if (c) return `📦 charge ${c.numero}`;
     const q = equipeActiveDuBloc(etat, b.id);
-    return q ? `🤿 équipe ${q.numero}` : null;
+    return q ? `🤿 équipe PL ${q.numero}` : null;
   };
   const maintenant = useMaintenant();
   const [edition, setEdition] = useState(null); // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
@@ -2374,7 +2374,7 @@ const nombreMinutes = v => {
   const n = Number(String(v ?? '').replace(',', '.'));
   return String(v ?? '').trim() !== '' && isFinite(n) ? n : null;
 };
-const etatEquipe = q => q.sortie ? ['Sortie', 'ok'] : q.entree ? ['Dans l\'eau', 'eau'] : ['Préparée', ''];
+const etatEquipe = q => q.sortie ? ['Plongée finie', 'ok'] : q.entree ? ['En plongée', 'eau'] : ['Préparée', ''];
 
 // ---------------------------------------------------------------- fiche SSF 087 (édition)
 const FicheEquipe = ({
@@ -2387,6 +2387,7 @@ const FicheEquipe = ({
 }) => {
   const [q, setQ] = useState(() => ({
     objectif: '',
+    equipePC: '',
     tableDeco: false,
     heureSortieEstimee: null,
     informations: '',
@@ -2441,12 +2442,14 @@ const FicheEquipe = ({
       conclusion: q.conclusion
     } : entree ? {
       objectif: q.objectif,
+      equipePC: q.equipePC,
       tableDeco: q.tableDeco,
       informations: q.informations,
       conclusion: q.conclusion,
       heureSortieEstimee: q.heureSortieEstimee
     } : {
       objectif: q.objectif,
+      equipePC: q.equipePC,
       tableDeco: q.tableDeco,
       informations: q.informations,
       conclusion: q.conclusion,
@@ -2472,7 +2475,7 @@ const FicheEquipe = ({
   };
   return /*#__PURE__*/React.createElement(Fenetre, {
     large: true,
-    titre: `Fiche de gestion des plongeurs (SSF 087) — ${equipe ? `équipe ${equipe.numero}` : 'nouvelle équipe'}`,
+    titre: `Fiche de gestion des plongeurs (SSF 087) — ${equipe ? `équipe PL ${equipe.numero}` : 'nouvelle équipe plongée'}`,
     onFermer: onFermer,
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, equipe && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -2491,11 +2494,21 @@ const FicheEquipe = ({
     }, "Enregistrer"))
   }, /*#__PURE__*/React.createElement("p", {
     className: "entete-fiche"
-  }, "Cavit\xE9 : ", /*#__PURE__*/React.createElement("strong", null, etat.secours.nom), etat.secours.commune ? ` (${etat.secours.commune})` : '', " \xB7 Date : ", dateCourte(etat.secours.dateDebut), equipe && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 Entr\xE9e : ", /*#__PURE__*/React.createElement("strong", null, equipe.entree ? heureCourte(equipe.entree) : '—'), " \xB7 Sortie : ", /*#__PURE__*/React.createElement("strong", null, equipe.sortie ? heureCourte(equipe.sortie) : '—'))), /*#__PURE__*/React.createElement("div", {
+  }, "Cavit\xE9 : ", /*#__PURE__*/React.createElement("strong", null, etat.secours.nom), etat.secours.commune ? ` (${etat.secours.commune})` : '', " \xB7 Date : ", dateCourte(etat.secours.dateDebut), equipe && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 D\xE9but de plong\xE9e : ", /*#__PURE__*/React.createElement("strong", null, equipe.entree ? heureCourte(equipe.entree) : '—'), " \xB7 Fin : ", /*#__PURE__*/React.createElement("strong", null, equipe.sortie ? heureCourte(equipe.sortie) : '—'))), /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Objectif",
-    large: true
+    label: "\xC9quipe au PC",
+    aide: "L'\xE9quipe de l'application SSF dont font partie ces plongeurs (ex. : \xC9quipe 2)."
+  }, /*#__PURE__*/React.createElement("input", {
+    value: q.equipePC,
+    disabled: verrouille || sortie,
+    onChange: e => setQ({
+      ...q,
+      equipePC: e.target.value
+    }),
+    placeholder: "ex. : \xC9quipe 2"
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Objectif"
   }, /*#__PURE__*/React.createElement("input", {
     value: q.objectif,
     disabled: verrouille || sortie,
@@ -2508,8 +2521,8 @@ const FicheEquipe = ({
   }))), /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Heure de sortie estim\xE9e",
-    aide: "Peut aussi \xEAtre donn\xE9e au moment de l'entr\xE9e."
+    label: "Fin de plong\xE9e estim\xE9e",
+    aide: "Peut aussi \xEAtre donn\xE9e au d\xE9but de la plong\xE9e."
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
     value: versChampHeure(q.heureSortieEstimee) && q.heureSortieEstimee ? versChampHeure(q.heureSortieEstimee) : '',
@@ -2715,7 +2728,7 @@ const FicheEquipe = ({
     })
   }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "L'entr\xE9e demande un seul chef d'\xE9quipe, au moins une bouteille ou un kit par plongeur, tous les contr\xF4les faits et des blocs pr\xEAts. Aucun calcul de d\xE9compression n'est fait."));
+  }, "Le d\xE9but de plong\xE9e demande un seul chef d'\xE9quipe, au moins une bouteille ou un kit par plongeur, tous les contr\xF4les faits et des blocs pr\xEAts. Aucun calcul de d\xE9compression n'est fait."));
 };
 
 // ---------------------------------------------------------------- onglet
@@ -2755,12 +2768,12 @@ const Equipes = ({
     heure: depuisChampHeure(sortie.heure),
     conclusion: sortie.conclusion
   }).then(() => {
-    montrer('Équipe sortie : intervalle de surface démarré');
+    montrer('Fin de plongée : intervalle de surface démarré');
     setSortie(null);
   }).catch(e => montrer(e.message, 'erreur'));
   const annulerEtape = async q => {
-    const quoi = q.sortie ? `la sortie de ${heureCourte(q.sortie)}` : `l'entrée de ${heureCourte(q.entree)}`;
-    if (!(await confirmer(`Annuler ${quoi} de l'équipe ${q.numero} ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, {
+    const quoi = q.sortie ? `la fin de plongée de ${heureCourte(q.sortie)}` : `le début de plongée de ${heureCourte(q.entree)}`;
+    if (!(await confirmer(`Annuler ${quoi} de l'équipe PL ${q.numero} ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, {
       bouton: 'Annuler l\'étape',
       danger: true
     }))) return;
@@ -2770,7 +2783,7 @@ const Equipes = ({
     }).catch(e => montrer(e.message, 'erreur'));
   };
   const supprimer = async q => {
-    if (!(await confirmer(`Supprimer l'équipe ${q.numero} ?\nElle n'est pas encore entrée ; ses blocs redeviennent libres.`, {
+    if (!(await confirmer(`Supprimer l'équipe PL ${q.numero} ?\nElle n'a pas commencé sa plongée ; ses blocs redeviennent libres.`, {
       bouton: 'Supprimer',
       danger: true
     }))) return;
@@ -2800,7 +2813,7 @@ const Equipes = ({
   const qEntree = entree && equipes.find(q => q.id === entree.id);
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "barre-outils"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, dansLEau.length), " \xE9quipe", dansLEau.length > 1 ? 's' : '', " dans l'eau \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => !q.entree).length), " pr\xE9par\xE9e", equipes.filter(q => !q.entree).length > 1 ? 's' : '', " \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => q.sortie).length), " sortie", equipes.filter(q => q.sortie).length > 1 ? 's' : ''), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, dansLEau.length), " \xE9quipe", dansLEau.length > 1 ? 's' : '', " en plong\xE9e \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => !q.entree).length), " pr\xE9par\xE9e", equipes.filter(q => !q.entree).length > 1 ? 's' : '', " \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => q.sortie).length), " plong\xE9e", equipes.filter(q => q.sortie).length > 1 ? 's' : '', " finie", equipes.filter(q => q.sortie).length > 1 ? 's' : ''), /*#__PURE__*/React.createElement("span", {
     className: "espace"
   }), !verrouille && /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -2808,9 +2821,9 @@ const Equipes = ({
     onClick: () => setFiche({
       nouvelle: true
     })
-  }, "+ Nouvelle \xE9quipe")), triees.length === 0 ? /*#__PURE__*/React.createElement("p", {
+  }, "+ Nouvelle \xE9quipe plong\xE9e")), triees.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "vide"
-  }, "Aucune \xE9quipe. Composez l'\xE9quipe qui part : plongeurs, bouteilles, contr\xF4le du mat\xE9riel.") : /*#__PURE__*/React.createElement("div", {
+  }, "Aucune \xE9quipe plong\xE9e. Composez l'\xE9quipe qui part : plongeurs, bouteilles, contr\xF4le du mat\xE9riel.") : /*#__PURE__*/React.createElement("div", {
     className: "cartes-equipes"
   }, triees.map(q => {
     const [libelle, type] = etatEquipe(q);
@@ -2821,7 +2834,9 @@ const Equipes = ({
       className: 'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')
     }, /*#__PURE__*/React.createElement("div", {
       className: "carte-haut"
-    }, /*#__PURE__*/React.createElement("h3", null, "\xC9quipe ", q.numero), /*#__PURE__*/React.createElement(Badge, {
+    }, /*#__PURE__*/React.createElement("h3", null, "\xC9quipe PL ", q.numero), q.equipePC && /*#__PURE__*/React.createElement("span", {
+      className: "discret-texte"
+    }, q.equipePC, " au PC"), /*#__PURE__*/React.createElement(Badge, {
       type: type
     }, libelle), retard && /*#__PURE__*/React.createElement("span", {
       className: "alerte-retard",
@@ -2830,7 +2845,7 @@ const Equipes = ({
       className: "espace"
     }), q.entree && /*#__PURE__*/React.createElement("span", {
       className: "horaires"
-    }, "entr\xE9e ", heureCourte(q.entree), " \xB7 sortie estim\xE9e ", heureCourte(q.heureSortieEstimee), q.sortie ? ` · sortie ${heureCourte(q.sortie)}` : ''), reste != null && !retard && /*#__PURE__*/React.createElement("span", {
+    }, "d\xE9but ", heureCourte(q.entree), " \xB7 fin estim\xE9e ", heureCourte(q.heureSortieEstimee), q.sortie ? ` · fin ${heureCourte(q.sortie)}` : ''), reste != null && !retard && /*#__PURE__*/React.createElement("span", {
       className: "reste"
     }, "reste ", duree(reste))), q.objectif && /*#__PURE__*/React.createElement("p", {
       className: "objectif"
@@ -2860,7 +2875,7 @@ const Equipes = ({
       type: "button",
       className: "btn petit principal",
       onClick: () => ouvrirEntree(q)
-    }, "Entr\xE9e dans l'eau"), !verrouille && q.entree && !q.sortie && /*#__PURE__*/React.createElement("button", {
+    }, "D\xE9but de plong\xE9e"), !verrouille && q.entree && !q.sortie && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit principal",
       onClick: () => setSortie({
@@ -2868,7 +2883,7 @@ const Equipes = ({
         heure: versChampHeure(),
         conclusion: q.conclusion || ''
       })
-    }, "Sortie"), !verrouille && q.entree && /*#__PURE__*/React.createElement("button", {
+    }, "Fin de plong\xE9e"), !verrouille && q.entree && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn discret petit",
       title: "Annuler la derni\xE8re \xE9tape (saisie par erreur)",
@@ -2876,7 +2891,7 @@ const Equipes = ({
     }, "\u21B6"), !verrouille && !q.entree && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn discret petit",
-      "aria-label": `Supprimer l'équipe ${q.numero}`,
+      "aria-label": `Supprimer l'équipe PL ${q.numero}`,
       onClick: () => supprimer(q)
     }, "\u2715")));
   })), fiche && /*#__PURE__*/React.createElement(FicheEquipe, {
@@ -2888,7 +2903,7 @@ const Equipes = ({
     verrouille: verrouille,
     onFermer: () => setFiche(null)
   }), entree && qEntree && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe ${qEntree.numero} : entrée dans l'eau`,
+    titre: `Équipe PL ${qEntree.numero} : début de plongée`,
     onFermer: () => setEntree(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
@@ -2900,11 +2915,11 @@ const Equipes = ({
       type: "button",
       className: "btn principal",
       onClick: entrer
-    }, "Enregistrer l'entr\xE9e"))
+    }, "Enregistrer le d\xE9but"))
   }, /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Heure d'entr\xE9e"
+    label: "Heure de d\xE9but de plong\xE9e"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
     value: entree.heure,
@@ -2913,7 +2928,7 @@ const Equipes = ({
       heure: e.target.value
     })
   })), /*#__PURE__*/React.createElement(Champ, {
-    label: "Heure de sortie estim\xE9e"
+    label: "Fin de plong\xE9e estim\xE9e"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
     value: entree.sortieEstimee,
@@ -2928,8 +2943,8 @@ const Equipes = ({
     key: i
   }, a)))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Pass\xE9 l'heure de sortie estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB.")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe ${equipes.find(q => q.id === sortie.id).numero} : sortie`,
+  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe PL ${equipes.find(q => q.id === sortie.id).numero} : fin de plongée`,
     onFermer: () => setSortie(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
@@ -2941,9 +2956,9 @@ const Equipes = ({
       type: "button",
       className: "btn principal",
       onClick: sortir
-    }, "Enregistrer la sortie"))
+    }, "Enregistrer la fin"))
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Heure de sortie"
+    label: "Heure de fin de plong\xE9e (sortie de l'eau)"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
     value: sortie.heure,
@@ -2967,7 +2982,7 @@ const Equipes = ({
 };
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
+const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes plongée'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
 const Secours = ({
   id,
   onRetour,
@@ -3083,7 +3098,7 @@ const Secours = ({
     key: q.id,
     className: "bandeau-retard non-imprime",
     role: "alert"
-  }, "\u26A0 \xC9quipe ", q.numero, " en retard de ", duree(maintenant - new Date(q.heureSortieEstimee)), " (sortie estim\xE9e ", heureCourte(q.heureSortieEstimee), ")", onglet !== 'equipes' && /*#__PURE__*/React.createElement("button", {
+  }, "\u26A0 \xC9quipe PL ", q.numero, " en retard de ", duree(maintenant - new Date(q.heureSortieEstimee)), " (fin de plong\xE9e estim\xE9e ", heureCourte(q.heureSortieEstimee), ")", onglet !== 'equipes' && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn petit",
     onClick: () => setOnglet('equipes')

@@ -237,10 +237,11 @@ const SORTIE = path.join(__dirname, 'sortie');
 
         await ok('équipe (SSF 087) : composition, contrôle, entrée, retard, sortie', async () => {
             const champHeure = (d) => { const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
-            await page.getByRole('tab', { name: '🌊 Équipes' }).click();
-            await page.getByText('Aucune équipe').waitFor();
-            await page.getByRole('button', { name: '+ Nouvelle équipe' }).click();
+            await page.getByRole('tab', { name: '🌊 Équipes plongée' }).click();
+            await page.getByText('Aucune équipe plongée').waitFor();
+            await page.getByRole('button', { name: '+ Nouvelle équipe plongée' }).click();
             const f = fenetre();
+            await f.getByLabel('Équipe au PC').fill('Équipe 2');
             await f.getByLabel('Objectif').fill('Équiper le S2');
             await f.getByLabel('Ajouter un plongeur à l\'équipe').selectOption({ label: 'Luc MARTIN' });
             // ses deux blocs prêts sont proposés d'office ; il est chef d'équipe
@@ -251,12 +252,12 @@ const SORTIE = path.join(__dirname, 'sortie');
             await f.getByLabel('Contrôle 1 de Luc MARTIN', { exact: true }).check();
             await photo('10-fiche-087');
             await f.getByRole('button', { name: 'Enregistrer' }).click();
-            const carte = page.locator('.carte-equipe', { hasText: 'Équipe 1' });
+            const carte = page.locator('.carte-equipe', { hasText: 'Équipe PL 1' });
             await carte.getByText('contrôle à faire').waitFor();
             // entrée refusée tant qu'un contrôle manque
-            await carte.getByRole('button', { name: 'Entrée dans l\'eau' }).click();
+            await carte.getByRole('button', { name: 'Début de plongée' }).click();
             await fenetre().getByText('certificat médical de plus d\'un an').waitFor();
-            await fenetre().getByRole('button', { name: 'Enregistrer l\'entrée' }).click();
+            await fenetre().getByRole('button', { name: 'Enregistrer le début' }).click();
             await page.getByText(/Contrôle du matériel non fait : Luc MARTIN, bloc L2/).waitFor();
             await fenetre().getByRole('button', { name: 'Annuler' }).click();
             await carte.getByRole('button', { name: 'Fiche 087' }).click();
@@ -264,23 +265,23 @@ const SORTIE = path.join(__dirname, 'sortie');
             await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
             await carte.getByText('contrôle à faire').waitFor({ state: 'detached' });
             // entrée il y a une heure, sortie estimée il y a 10 minutes : équipe en retard
-            await carte.getByRole('button', { name: 'Entrée dans l\'eau' }).click();
-            await fenetre().getByLabel('Heure d\'entrée').fill(champHeure(new Date(Date.now() - 60 * 60000)));
-            await fenetre().getByLabel('Heure de sortie estimée').fill(champHeure(new Date(Date.now() - 10 * 60000)));
-            await fenetre().getByRole('button', { name: 'Enregistrer l\'entrée' }).click();
+            await carte.getByRole('button', { name: 'Début de plongée' }).click();
+            await fenetre().getByLabel('Heure de début de plongée').fill(champHeure(new Date(Date.now() - 60 * 60000)));
+            await fenetre().getByLabel('Fin de plongée estimée').fill(champHeure(new Date(Date.now() - 10 * 60000)));
+            await fenetre().getByRole('button', { name: 'Enregistrer le début' }).click();
             await carte.getByText(/⚠ En retard de \d+ min/).waitFor();
             await photo('11-equipes');
             await page.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }).click();
-            await page.locator('tr', { hasText: 'MARTIN' }).getByText('🌊 dans l\'eau · équipe 1').waitFor();
-            await page.locator('.bandeau-retard', { hasText: /Équipe 1 en retard de \d+ min/ }).waitFor(); // visible sur tous les onglets
-            await page.getByRole('tab', { name: '🌊 Équipes' }).click();
-            await carte.getByRole('button', { name: 'Sortie' }).click();
+            await page.locator('tr', { hasText: 'MARTIN' }).getByText('🌊 en plongée · équipe PL 1').waitFor();
+            await page.locator('.bandeau-retard', { hasText: /Équipe PL 1 en retard de \d+ min/ }).waitFor(); // visible sur tous les onglets
+            await page.getByRole('tab', { name: '🌊 Équipes plongée' }).click();
+            await carte.getByRole('button', { name: 'Fin de plongée' }).click();
             await fenetre().getByLabel('Conclusion').fill('S2 équipé');
-            await fenetre().getByRole('button', { name: 'Enregistrer la sortie' }).click();
-            await carte.locator('.badge', { hasText: 'Sortie' }).waitFor();
+            await fenetre().getByRole('button', { name: 'Enregistrer la fin' }).click();
+            await carte.locator('.badge', { hasText: 'Plongée finie' }).waitFor();
             assert.strictEqual(await page.locator('.bandeau-retard').count(), 0);
             await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
-            await page.locator('td', { hasText: /^Équipe 1 sortie à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
+            await page.locator('td', { hasText: /^Équipe PL 1 \(Équipe 2 au PC\) : fin de plongée à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
         });
 
         await ok('clôture puis réouverture', async () => {
