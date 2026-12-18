@@ -7,9 +7,28 @@
 const { app, BrowserWindow, shell, dialog } = require('electron');
 const path = require('path');
 const { demarrerServeur } = require('./serveur/serveur');
+const { autoUpdater } = require('electron-updater');
 
 let fenetre = null;
 let serveur = null;
+
+// Mise à jour automatique (lot 7) : versions publiées sur GitHub (piga25-blip/ssf-plongee).
+// Vérifiée au démarrage, téléchargée en arrière-plan ; installée seulement quand le gestionnaire
+// clique sur le bandeau (jamais de redémarrage imposé pendant une préparation de plongée).
+// État lu par les écrans : GET /api/mise-a-jour.
+const etatMaj = { statut: 'aucune', version: null, pourcent: 0 };
+const miseAJour = {
+    etat: () => ({ ...etatMaj }),
+    installer: () => {
+        if (etatMaj.statut !== 'prete') return false;
+        setTimeout(() => autoUpdater.quitAndInstall(false, true), 1500);
+        return true;
+    },
+};
+autoUpdater.on('update-available', (info) => { etatMaj.statut = 'telechargement'; etatMaj.version = info.version; });
+autoUpdater.on('download-progress', (p) => { etatMaj.pourcent = Math.round(p.percent); });
+autoUpdater.on('update-downloaded', (info) => { etatMaj.statut = 'prete'; etatMaj.version = info.version; });
+autoUpdater.on('error', (e) => { console.log('Mise à jour :', e.message); if (etatMaj.statut === 'telechargement') etatMaj.statut = 'aucune'; });
 
 // Essais : profil à part, pour tourner même quand le programme est déjà ouvert
 if (process.env.SSF_PLONGEE_DONNEES) app.setPath('userData', path.join(process.env.SSF_PLONGEE_DONNEES, 'profil'));
@@ -24,7 +43,7 @@ if (!app.requestSingleInstanceLock()) {
     app.whenReady().then(async () => {
         const racine = process.env.SSF_PLONGEE_DONNEES || path.join(app.getPath('userData'), 'donnees');
         try {
-            serveur = await demarrerServeur({ racine, version: app.getVersion() });
+            serveur = await demarrerServeur({ racine, version: app.getVersion(), miseAJour });
         } catch (e) {
             dialog.showErrorBox('SSF Plongée', `Le programme n'a pas pu démarrer :\n${e.message}`);
             app.quit();
@@ -44,6 +63,10 @@ if (!app.requestSingleInstanceLock()) {
             return { action: 'deny' };
         });
         fenetre.loadURL(serveur.url);
+        // Pas de vérification pendant les essais (données à part) ni hors du programme installé
+        if (app.isPackaged && !process.env.SSF_PLONGEE_DONNEES) {
+            fenetre.webContents.once('did-finish-load', () => autoUpdater.checkForUpdates().catch(e => console.log('Vérification de mise à jour échouée :', e.message)));
+        }
     });
 
     app.on('window-all-closed', async () => {

@@ -23,6 +23,7 @@
 // GET    /api/caissons                     annuaire des caissons hyperbares (SSF 079, lot 6)
 // POST   /api/caissons                     { id?, champs, par } → ajoute ou modifie un caisson
 // POST   /api/caissons/:id/verifier        { par } ; POST /api/caissons/:id/supprimer { par }
+// GET    /api/mise-a-jour                  { statut: aucune | telechargement | prete, version, pourcent } ; POST /api/mise-a-jour/installer
 // GET    /api/materiel-type                liste type du matériel commun (SSF 088)
 // POST   /api/materiel-type                { articles }
 
@@ -62,7 +63,7 @@ const envoyerJSON = (res, code, objet, entetes = {}) => {
     res.end(JSON.stringify(objet));
 };
 
-const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'), hote = '127.0.0.1', port = 0, version = '0.0.0', horloge = () => new Date().toISOString(), delaiReconnexionMs }) => {
+const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'), hote = '127.0.0.1', port = 0, version = '0.0.0', horloge = () => new Date().toISOString(), delaiReconnexionMs, miseAJour = null }) => {
     const stockage = creerStockage(racine);
     const modifies = new Set(); // secours modifiés depuis leur dernière sauvegarde automatique
 
@@ -95,6 +96,10 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
             if (m === 'POST' && id === 'actualiser') { liaison.actualiser(); return envoyerJSON(res, 200, liaison.etat()); }
         }
 
+        if (ressource === 'mise-a-jour') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, miseAJour ? miseAJour.etat() : { statut: 'aucune', version: null, pourcent: 0 });
+            if (m === 'POST' && id === 'installer') return envoyerJSON(res, 200, { installation: !!(miseAJour && miseAJour.installer()) });
+        }
         if (ressource === 'caissons') {
             if (m === 'GET' && !id) return envoyerJSON(res, 200, annuaires.caissons());
             if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.enregistrerCaisson(await lireCorps(req)));

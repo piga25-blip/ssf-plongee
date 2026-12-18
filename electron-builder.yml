@@ -15,6 +15,10 @@ files:
   - "app/**"
   - "assets/SSF.ico"
 
+# Noms de fichiers sans espace ni accent : ceux de latest.yml (mise à jour automatique) et ceux
+# envoyés sur GitHub sont alors identiques
+artifactName: "SSF-Plongee-Setup-${version}.${ext}"
+
 win:
   icon: assets/SSF.ico
   target:
@@ -41,4 +45,10 @@ mac:
   hardenedRuntime: false
   gatekeeperAssess: false
 
-# Publication et mise à jour automatique : lot 7 (dépôt GitHub à créer avec l'accord de l'utilisateur)
+# Publication et mise à jour automatique (dépôt public, accord de l'utilisateur du 18/12/2026) :
+# electron-builder écrit app-update.yml dans le paquet ; les versions sont publiées avec gh release create
+publish:
+  provider: github
+  owner: piga25-blip
+  repo: ssf-plongee
+  releaseType: release

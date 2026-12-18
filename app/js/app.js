@@ -170,6 +170,8 @@ const api = {
   enregistrerMaterielType: articles => appel('POST', 'materiel-type', {
     articles
   }),
+  miseAJour: () => appel('GET', 'mise-a-jour'),
+  installerMiseAJour: () => appel('POST', 'mise-a-jour/installer', {}),
   liaison: () => appel('GET', 'liaison'),
   connecterLiaison: reglages => appel('POST', 'liaison', reglages),
   arreterLiaison: () => appel('POST', 'liaison/arreter', {}),
@@ -4093,6 +4095,36 @@ const Accueil = ({
   }))));
 };
 // ---- App.jsx
+// Bandeau de mise à jour : téléchargée en arrière-plan, installée au clic (le programme redémarre)
+const BandeauMiseAJour = () => {
+  const [maj, setMaj] = useState(null);
+  const [installation, setInstallation] = useState(false);
+  useEffect(() => {
+    const lire = () => api.miseAJour().then(setMaj).catch(() => {});
+    lire();
+    const t = setInterval(lire, 20000);
+    return () => clearInterval(t);
+  }, []);
+  if (!maj || maj.statut === 'aucune') return null;
+  if (maj.statut === 'telechargement') return /*#__PURE__*/React.createElement("div", {
+    className: "bandeau-maj non-imprime"
+  }, "\u2B07 T\xE9l\xE9chargement de la version ", maj.version, " (", maj.pourcent, " %)\u2026");
+  const installer = async () => {
+    if (!(await confirmer(`Installer la version ${maj.version} maintenant ?\nLe programme se ferme puis redémarre (environ une minute). Vos données sont gardées.`, {
+      bouton: 'Installer'
+    }))) return;
+    setInstallation(true);
+    api.installerMiseAJour().catch(() => setInstallation(false));
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "bandeau-maj pret non-imprime"
+  }, installation ? 'Installation en cours… le programme va redémarrer.' : /*#__PURE__*/React.createElement(React.Fragment, null, "\u2713 Version ", maj.version, " pr\xEAte. ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit principal",
+    onClick: installer
+  }, "Installer et red\xE9marrer")));
+};
+
 // Écran principal : accueil, fichier des plongeurs ou secours ouvert
 const App = () => {
   const [vue, setVue] = useState(() => {
@@ -4140,6 +4172,6 @@ const App = () => {
     id: vue.id,
     montrer: montrer,
     onRetour: accueil
-  }), /*#__PURE__*/React.createElement(Dialogues, null), message);
+  }), /*#__PURE__*/React.createElement(BandeauMiseAJour, null), /*#__PURE__*/React.createElement(Dialogues, null), message);
 };
 ReactDOM.render( /*#__PURE__*/React.createElement(App, null), document.getElementById('racine'));

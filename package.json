@@ -1,7 +1,7 @@
 {
   "name": "ssf-plongee",
   "productName": "SSF Plongée",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "SSF Plongée - préparation et contrôle des plongeurs, des gaz et des charges (Spéléo Secours Français)",
   "main": "main.js",
   "scripts": {
@@ -17,6 +17,7 @@
     "playwright-core": "^1.63.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ws": "^8.23.3"
   }
 }
