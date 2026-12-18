@@ -223,7 +223,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             await photo('09-charges');
             // les blocs de la charge sont signalés et bloqués dans le registre
             await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
-            await page.locator('table.blocs tr', { hasText: 'L2' }).getByText('dans la charge 1').waitFor();
+            await page.locator('table.blocs tr', { hasText: 'L2' }).getByText('📦 charge 1 : bloc réservé').waitFor();
             assert.strictEqual(await page.locator('table.blocs tr', { hasText: 'L2' }).getByRole('button', { name: 'Air' }).count(), 0);
             await page.getByRole('tab', { name: '📦 Charges' }).click();
             await ligne.getByRole('button', { name: 'Sur objectif' }).click();
@@ -233,6 +233,54 @@ const SORTIE = path.join(__dirname, 'sortie');
             await ligne.locator('.badge', { hasText: 'Sortie' }).waitFor();
             await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
             await page.locator('td', { hasText: /^Charge 1 sortie à \d\d:\d\d : Relais S1 \(blocs 7, L2\) → Siphon 1, Déposer$/ }).waitFor();
+        });
+
+        await ok('équipe (SSF 087) : composition, contrôle, entrée, retard, sortie', async () => {
+            const champHeure = (d) => { const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+            await page.getByRole('tab', { name: '🌊 Équipes' }).click();
+            await page.getByText('Aucune équipe').waitFor();
+            await page.getByRole('button', { name: '+ Nouvelle équipe' }).click();
+            const f = fenetre();
+            await f.getByLabel('Objectif').fill('Équiper le S2');
+            await f.getByLabel('Ajouter un plongeur à l\'équipe').selectOption({ label: 'Luc MARTIN' });
+            // ses deux blocs prêts sont proposés d'office ; il est chef d'équipe
+            await f.getByText('MARTIN Luc — chef d\'équipe').waitFor();
+            assert.strictEqual(await f.getByLabel('Bouteille ou kit 2 de Luc MARTIN').locator('option:checked').innerText(), 'Bloc L2 · 7 L');
+            await f.getByLabel('Autonomie 1 de Luc MARTIN').fill('60');
+            await f.getByLabel('Temps estimé 1 de Luc MARTIN').fill('45');
+            await f.getByLabel('Contrôle 1 de Luc MARTIN', { exact: true }).check();
+            await photo('10-fiche-087');
+            await f.getByRole('button', { name: 'Enregistrer' }).click();
+            const carte = page.locator('.carte-equipe', { hasText: 'Équipe 1' });
+            await carte.getByText('contrôle à faire').waitFor();
+            // entrée refusée tant qu'un contrôle manque
+            await carte.getByRole('button', { name: 'Entrée dans l\'eau' }).click();
+            await fenetre().getByText('certificat médical de plus d\'un an').waitFor();
+            await fenetre().getByRole('button', { name: 'Enregistrer l\'entrée' }).click();
+            await page.getByText(/Contrôle du matériel non fait : Luc MARTIN, bloc L2/).waitFor();
+            await fenetre().getByRole('button', { name: 'Annuler' }).click();
+            await carte.getByRole('button', { name: 'Fiche 087' }).click();
+            await fenetre().getByLabel('Contrôle 2 de Luc MARTIN', { exact: true }).check();
+            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            await carte.getByText('contrôle à faire').waitFor({ state: 'detached' });
+            // entrée il y a une heure, sortie estimée il y a 10 minutes : équipe en retard
+            await carte.getByRole('button', { name: 'Entrée dans l\'eau' }).click();
+            await fenetre().getByLabel('Heure d\'entrée').fill(champHeure(new Date(Date.now() - 60 * 60000)));
+            await fenetre().getByLabel('Heure de sortie estimée').fill(champHeure(new Date(Date.now() - 10 * 60000)));
+            await fenetre().getByRole('button', { name: 'Enregistrer l\'entrée' }).click();
+            await carte.getByText(/⚠ En retard de \d+ min/).waitFor();
+            await photo('11-equipes');
+            await page.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }).click();
+            await page.locator('tr', { hasText: 'MARTIN' }).getByText('🌊 dans l\'eau · équipe 1').waitFor();
+            await page.locator('.bandeau-retard', { hasText: /Équipe 1 en retard de \d+ min/ }).waitFor(); // visible sur tous les onglets
+            await page.getByRole('tab', { name: '🌊 Équipes' }).click();
+            await carte.getByRole('button', { name: 'Sortie' }).click();
+            await fenetre().getByLabel('Conclusion').fill('S2 équipé');
+            await fenetre().getByRole('button', { name: 'Enregistrer la sortie' }).click();
+            await carte.locator('.badge', { hasText: 'Sortie' }).waitFor();
+            assert.strictEqual(await page.locator('.bandeau-retard').count(), 0);
+            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.locator('td', { hasText: /^Équipe 1 sortie à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
         });
 
         await ok('clôture puis réouverture', async () => {

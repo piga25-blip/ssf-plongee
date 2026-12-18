@@ -1,0 +1,261 @@
+// Équipes de plongée (fiche SSF 087) : composition, matériel contrôlé, entrée, sortie estimée, sortie
+const LIGNE_EQUIPE = () => ({ blocId: null, kit: '', pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' });
+const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
+const equipeActiveDuPlongeur = (etat, pid, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.participantId === pid));
+const nombreMinutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && isFinite(n) ? n : null; };
+const etatEquipe = (q) => (q.sortie ? ['Sortie', 'ok'] : q.entree ? ['Dans l\'eau', 'eau'] : ['Préparée', '']);
+
+// ---------------------------------------------------------------- fiche SSF 087 (édition)
+const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
+    const [q, setQ] = useState(() => ({
+        objectif: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [],
+        ...(equipe || {}),
+    }));
+    const entree = !!(equipe && equipe.entree);
+    const sortie = !!(equipe && equipe.sortie);
+    const compositionFigee = verrouille || entree;
+    const blocs = etat.blocs || [];
+    const participant = (id) => etat.participants.find(p => p.id === id);
+    const plongeursLibres = etat.participants.filter(p => p.role === 'plongeur' && !p.depart && !equipeActiveDuPlongeur(etat, p.id, equipe && equipe.id));
+    const blocsPossibles = (pid, blocActuel) => blocs.filter(b => b.id === blocActuel || (b.etat === 'pret' && !chargeActiveDuBloc(etat, b.id) && !equipeActiveDuBloc(etat, b.id, equipe && equipe.id)
+        && !q.membres.some(m => m.lignes.some(l => l.blocId === b.id))))
+        .sort((a, b) => (b.participantId === pid) - (a.participantId === pid));
+
+    const changerMembre = (i, m) => setQ({ ...q, membres: q.membres.map((x, j) => (j === i ? m : x)) });
+    const changerLigne = (i, k, l) => { const m = q.membres[i]; changerMembre(i, { ...m, lignes: m.lignes.map((x, j) => (j === k ? l : x)) }); };
+    const ajouterMembre = (pid) => {
+        if (!pid) return;
+        // ses blocs prêts et libres sont proposés d'office
+        const siens = blocsPossibles(pid).filter(b => b.participantId === pid).map(b => ({ ...LIGNE_EQUIPE(), blocId: b.id }));
+        setQ({ ...q, membres: [...q.membres, { participantId: pid, role: q.membres.some(m => m.role === 'chef') ? 'equipier' : 'chef', lignes: siens.length ? siens : [LIGNE_EQUIPE()] }] });
+    };
+    const choisirChef = (i) => setQ({ ...q, membres: q.membres.map((m, j) => ({ ...m, role: j === i ? 'chef' : 'equipier' })) });
+
+    const enregistrer = () => {
+        const champs = sortie ? { informations: q.informations, conclusion: q.conclusion }
+            : entree ? { objectif: q.objectif, tableDeco: q.tableDeco, informations: q.informations, conclusion: q.conclusion, heureSortieEstimee: q.heureSortieEstimee }
+                : { objectif: q.objectif, tableDeco: q.tableDeco, informations: q.informations, conclusion: q.conclusion, heureSortieEstimee: q.heureSortieEstimee, membres: q.membres };
+        agir(equipe ? { type: 'equipe-modifier', id: equipe.id, champs } : { type: 'equipe-ajouter', champs })
+            .then(() => { montrer(equipe ? 'Équipe enregistrée' : 'Équipe préparée'); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
+    };
+    const imprimer = () => { document.body.classList.add('imprime-fenetre'); window.print(); document.body.classList.remove('imprime-fenetre'); };
+
+    return (
+        <Fenetre large titre={`Fiche de gestion des plongeurs (SSF 087) — ${equipe ? `équipe ${equipe.numero}` : 'nouvelle équipe'}`} onFermer={onFermer}
+            pied={<>
+                {equipe && <button type="button" className="btn" onClick={imprimer}>🖨 Imprimer la fiche</button>}
+                <span className="espace" />
+                <button type="button" className="btn" onClick={onFermer}>{verrouille ? 'Fermer' : 'Annuler'}</button>
+                {!verrouille && <button type="button" className="btn principal" onClick={enregistrer}>Enregistrer</button>}
+            </>}>
+            <p className="entete-fiche">Cavité : <strong>{etat.secours.nom}</strong>{etat.secours.commune ? ` (${etat.secours.commune})` : ''} · Date : {dateCourte(etat.secours.dateDebut)}
+                {equipe && <> · Entrée : <strong>{equipe.entree ? heureCourte(equipe.entree) : '—'}</strong> · Sortie : <strong>{equipe.sortie ? heureCourte(equipe.sortie) : '—'}</strong></>}</p>
+            <div className="ligne-champs">
+                <Champ label="Objectif" large><input value={q.objectif} disabled={verrouille || sortie} onChange={e => setQ({ ...q, objectif: e.target.value })} placeholder="ex. : équiper le S2, relais de blocs" autoFocus={!equipe} /></Champ>
+            </div>
+            <div className="ligne-champs">
+                <Champ label="Heure de sortie estimée" aide="Peut aussi être donnée au moment de l'entrée."><input type="datetime-local" value={versChampHeure(q.heureSortieEstimee) && q.heureSortieEstimee ? versChampHeure(q.heureSortieEstimee) : ''} disabled={verrouille || sortie} onChange={e => setQ({ ...q, heureSortieEstimee: depuisChampHeure(e.target.value) })} /></Champ>
+                <Champ label="Table de décompression associée" groupe>
+                    <span className="bascule">
+                        <button type="button" aria-pressed={q.tableDeco === true} disabled={verrouille || sortie} onClick={() => setQ({ ...q, tableDeco: true })}>Oui</button>
+                        <button type="button" aria-pressed={q.tableDeco === false} disabled={verrouille || sortie} onClick={() => setQ({ ...q, tableDeco: false })}>Non</button>
+                    </span>
+                </Champ>
+            </div>
+
+            {q.membres.map((m, i) => {
+                const p = participant(m.participantId);
+                return (
+                    <fieldset key={m.participantId} className="membre-equipe">
+                        <legend>
+                            {p ? <><strong>{p.fiche.nom}</strong> {p.fiche.prenom}</> : '?'} — {m.role === 'chef' ? 'chef d\'équipe' : 'équipier'}
+                        </legend>
+                        {!compositionFigee && (
+                            <div className="boutons-membre">
+                                {m.role !== 'chef' && <button type="button" className="btn petit" onClick={() => choisirChef(i)}>Nommer chef d'équipe</button>}
+                                <button type="button" className="btn discret petit" onClick={() => setQ({ ...q, membres: q.membres.filter((_, j) => j !== i) })}>Enlever de l'équipe</button>
+                            </div>
+                        )}
+                        <table className="tableau lignes-087">
+                            <thead><tr><th>Bouteille / kit</th><th>Équipement spécifique</th><th>Pression</th><th>Mélange</th><th>Autonomie maxi (min)</th><th>Temps de plongée estimé (min)</th><th>Contrôle matériel</th>{!compositionFigee && <th></th>}</tr></thead>
+                            <tbody>
+                                {m.lignes.map((l, k) => {
+                                    const b = l.blocId && blocs.find(x => x.id === l.blocId);
+                                    const pression = entree ? l.pression : b ? (b.pression ?? '') : l.pression;
+                                    const melange = entree ? l.melange : b ? Melange.nomMelange(b.o2, b.he) : l.melange;
+                                    const alerte = nombreMinutes(l.tempsEstime) != null && nombreMinutes(l.autonomie) != null && nombreMinutes(l.tempsEstime) > nombreMinutes(l.autonomie);
+                                    const nom = p ? nomComplet(p.fiche) : '';
+                                    return (
+                                        <tr key={k}>
+                                            <td>
+                                                <select aria-label={`Bouteille ou kit ${k + 1} de ${nom}`} value={l.blocId || ''} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, blocId: e.target.value || null })}>
+                                                    {blocsPossibles(m.participantId, l.blocId).map(x => <option key={x.id} value={x.id}>Bloc {x.numero}{x.volume ? ` · ${x.volume} L` : ''}{x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`}</option>)}
+                                                    <option value="">Autre (kit, recycleur…)</option>
+                                                </select>
+                                                {!l.blocId && <input aria-label={`Kit ${k + 1} de ${nom}`} value={l.kit} disabled={compositionFigee} placeholder="ex. : recycleur JJ" onChange={e => changerLigne(i, k, { ...l, kit: e.target.value })} />}
+                                            </td>
+                                            <td><input aria-label={`Équipement ${k + 1} de ${nom}`} value={l.equipement} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, equipement: e.target.value })} /></td>
+                                            <td>{l.blocId ? <span>{pression !== '' ? `${pression} b` : '—'}</span> : <input aria-label={`Pression ${k + 1} de ${nom}`} value={l.pression} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, pression: e.target.value })} className="court" />}</td>
+                                            <td>{l.blocId ? <span>{melange}</span> : <input aria-label={`Mélange ${k + 1} de ${nom}`} value={l.melange} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, melange: e.target.value })} />}</td>
+                                            <td><input aria-label={`Autonomie ${k + 1} de ${nom}`} inputMode="numeric" className="court" value={l.autonomie} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, autonomie: e.target.value })} /></td>
+                                            <td><input aria-label={`Temps estimé ${k + 1} de ${nom}`} inputMode="numeric" className={'court' + (alerte ? ' champ-alerte' : '')} title={alerte ? 'Temps estimé supérieur à l\'autonomie' : ''} value={l.tempsEstime} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, tempsEstime: e.target.value })} /></td>
+                                            <td className="controle">
+                                                <label className="case"><input type="checkbox" aria-label={`Contrôle ${k + 1} de ${nom}`} checked={l.controle} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, controle: e.target.checked })} /> fait</label>
+                                                <input aria-label={`Remarque contrôle ${k + 1} de ${nom}`} value={l.remarque} disabled={compositionFigee} placeholder="remarque" onChange={e => changerLigne(i, k, { ...l, remarque: e.target.value })} />
+                                            </td>
+                                            {!compositionFigee && <td><button type="button" className="btn discret petit" aria-label={`Enlever la ligne ${k + 1} de ${nom}`} onClick={() => changerMembre(i, { ...m, lignes: m.lignes.filter((_, j) => j !== k) })}>✕</button></td>}
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                        {!compositionFigee && <button type="button" className="btn petit" onClick={() => changerMembre(i, { ...m, lignes: [...m.lignes, { ...LIGNE_EQUIPE(), blocId: (blocsPossibles(m.participantId)[0] || {}).id || null }] })}>+ Bouteille ou kit</button>}
+                    </fieldset>
+                );
+            })}
+            {!compositionFigee && (
+                <div className="ligne-champs">
+                    <Champ label="Ajouter un plongeur à l'équipe">
+                        <select value="" onChange={e => ajouterMembre(e.target.value)}>
+                            <option value="">— choisir —</option>
+                            {plongeursLibres.filter(p => !q.membres.some(m => m.participantId === p.id)).map(p => <option key={p.id} value={p.id}>{nomComplet(p.fiche)}</option>)}
+                        </select>
+                    </Champ>
+                </div>
+            )}
+            <div className="ligne-champs">
+                <Champ label="Informations diverses" large><textarea rows="2" value={q.informations} disabled={verrouille} onChange={e => setQ({ ...q, informations: e.target.value })} /></Champ>
+                <Champ label="Conclusion" large><textarea rows="2" value={q.conclusion} disabled={verrouille} onChange={e => setQ({ ...q, conclusion: e.target.value })} /></Champ>
+            </div>
+            <p className="aide">L'entrée demande un seul chef d'équipe, au moins une bouteille ou un kit par plongeur, tous les contrôles faits et des blocs prêts. Aucun calcul de décompression n'est fait.</p>
+        </Fenetre>
+    );
+};
+
+// ---------------------------------------------------------------- onglet
+const Equipes = ({ etat, agir, montrer, verrouille }) => {
+    const maintenant = useMaintenant(15000);
+    const [fiche, setFiche] = useState(null);     // { id } ou { nouvelle: true }
+    const [entree, setEntree] = useState(null);   // { id, heure, sortieEstimee }
+    const [sortie, setSortie] = useState(null);   // { id, heure, conclusion }
+    const equipes = etat.equipes || [];
+    const participant = (id) => etat.participants.find(p => p.id === id);
+    const ordre = (q) => (q.sortie ? 2 : q.entree ? 0 : 1);
+    const triees = equipes.slice().sort((a, b) => ordre(a) - ordre(b) || b.numero - a.numero);
+    const dansLEau = equipes.filter(q => q.entree && !q.sortie);
+
+    const ouvrirEntree = (q) => {
+        const temps = Math.max(0, ...q.membres.flatMap(m => m.lignes.map(l => nombreMinutes(l.tempsEstime) || 0)));
+        const prevue = q.heureSortieEstimee || (temps ? new Date(Date.now() + temps * 60000).toISOString() : null);
+        setEntree({ id: q.id, heure: versChampHeure(), sortieEstimee: prevue ? versChampHeure(prevue) : '' });
+    };
+    const entrer = () => agir({ type: 'equipe-entree', id: entree.id, heure: depuisChampHeure(entree.heure), heureSortieEstimee: depuisChampHeure(entree.sortieEstimee) })
+        .then(() => setEntree(null)).catch(e => montrer(e.message, 'erreur'));
+    const sortir = () => agir({ type: 'equipe-sortie', id: sortie.id, heure: depuisChampHeure(sortie.heure), conclusion: sortie.conclusion })
+        .then(() => { montrer('Équipe sortie : intervalle de surface démarré'); setSortie(null); }).catch(e => montrer(e.message, 'erreur'));
+    const annulerEtape = async (q) => {
+        const quoi = q.sortie ? `la sortie de ${heureCourte(q.sortie)}` : `l'entrée de ${heureCourte(q.entree)}`;
+        if (!(await confirmer(`Annuler ${quoi} de l'équipe ${q.numero} ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, { bouton: 'Annuler l\'étape', danger: true }))) return;
+        agir({ type: 'equipe-annuler-etape', id: q.id }).catch(e => montrer(e.message, 'erreur'));
+    };
+    const supprimer = async (q) => {
+        if (!(await confirmer(`Supprimer l'équipe ${q.numero} ?\nElle n'est pas encore entrée ; ses blocs redeviennent libres.`, { bouton: 'Supprimer', danger: true }))) return;
+        agir({ type: 'equipe-supprimer', id: q.id }).catch(e => montrer(e.message, 'erreur'));
+    };
+
+    // Points à vérifier avant l'entrée (aide seulement, ne bloque pas)
+    const avertissements = (q) => q.membres.flatMap(m => {
+        const p = participant(m.participantId);
+        if (!p) return [];
+        const nom = nomComplet(p.fiche);
+        const a = [];
+        const c = etatCertificat(p.fiche.certificatMedical, maintenant);
+        if (!c) a.push(`${nom} : certificat médical non renseigné`);
+        else if (c.expire) a.push(`${nom} : certificat médical de plus d'un an`);
+        if (p.derniereSortie) a.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
+        m.lignes.forEach(l => { const t = nombreMinutes(l.tempsEstime), au = nombreMinutes(l.autonomie); if (t != null && au != null && t > au) a.push(`${nom} : temps estimé (${t} min) supérieur à l'autonomie (${au} min)`); });
+        return a;
+    });
+
+    const ficheOuverte = fiche && (fiche.nouvelle ? null : equipes.find(q => q.id === fiche.id));
+    const qEntree = entree && equipes.find(q => q.id === entree.id);
+
+    return (
+        <div>
+            <div className="barre-outils">
+                <div><strong>{dansLEau.length}</strong> équipe{dansLEau.length > 1 ? 's' : ''} dans l'eau · <strong>{equipes.filter(q => !q.entree).length}</strong> préparée{equipes.filter(q => !q.entree).length > 1 ? 's' : ''} · <strong>{equipes.filter(q => q.sortie).length}</strong> sortie{equipes.filter(q => q.sortie).length > 1 ? 's' : ''}</div>
+                <span className="espace" />
+                {!verrouille && <button type="button" className="btn principal" onClick={() => setFiche({ nouvelle: true })}>+ Nouvelle équipe</button>}
+            </div>
+            {triees.length === 0 ? <p className="vide">Aucune équipe. Composez l'équipe qui part : plongeurs, bouteilles, contrôle du matériel.</p> : (
+                <div className="cartes-equipes">
+                    {triees.map(q => {
+                        const [libelle, type] = etatEquipe(q);
+                        const retard = q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee);
+                        const reste = q.entree && !q.sortie && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
+                        return (
+                            <div key={q.id} className={'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')}>
+                                <div className="carte-haut">
+                                    <h3>Équipe {q.numero}</h3>
+                                    <Badge type={type}>{libelle}</Badge>
+                                    {retard && <span className="alerte-retard" role="alert">⚠ En retard de {duree(-reste)}</span>}
+                                    <span className="espace" />
+                                    {q.entree && <span className="horaires">entrée {heureCourte(q.entree)} · sortie estimée {heureCourte(q.heureSortieEstimee)}{q.sortie ? ` · sortie ${heureCourte(q.sortie)}` : ''}</span>}
+                                    {reste != null && !retard && <span className="reste">reste {duree(reste)}</span>}
+                                </div>
+                                {q.objectif && <p className="objectif">🎯 {q.objectif}</p>}
+                                <ul className="membres">
+                                    {q.membres.map(m => {
+                                        const p = participant(m.participantId);
+                                        return (
+                                            <li key={m.participantId}>
+                                                <strong>{p ? nomComplet(p.fiche) : '?'}</strong>{m.role === 'chef' && <Badge>chef d'équipe</Badge>}
+                                                <span className="discret-texte"> — {m.lignes.map(l => {
+                                                    const b = l.blocId && (etat.blocs || []).find(x => x.id === l.blocId);
+                                                    return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${l.melange ? ` (${l.melange})` : ''}`;
+                                                }).join(', ') || 'aucun matériel'}{m.lignes.length > 0 && !q.entree && m.lignes.some(l => !l.controle) ? ' · contrôle à faire' : ''}</span>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                                {q.conclusion && <p className="discret-texte">Conclusion : {q.conclusion}</p>}
+                                <div className="boutons non-imprime">
+                                    <button type="button" className="btn petit" onClick={() => setFiche({ id: q.id })}>Fiche 087</button>
+                                    {!verrouille && !q.entree && <button type="button" className="btn petit principal" onClick={() => ouvrirEntree(q)}>Entrée dans l'eau</button>}
+                                    {!verrouille && q.entree && !q.sortie && <button type="button" className="btn petit principal" onClick={() => setSortie({ id: q.id, heure: versChampHeure(), conclusion: q.conclusion || '' })}>Sortie</button>}
+                                    {!verrouille && q.entree && <button type="button" className="btn discret petit" title="Annuler la dernière étape (saisie par erreur)" onClick={() => annulerEtape(q)}>↶</button>}
+                                    {!verrouille && !q.entree && <button type="button" className="btn discret petit" aria-label={`Supprimer l'équipe ${q.numero}`} onClick={() => supprimer(q)}>✕</button>}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {fiche && <FicheEquipe key={fiche.id || 'nouvelle'} etat={etat} equipe={ficheOuverte} agir={agir} montrer={montrer} verrouille={verrouille} onFermer={() => setFiche(null)} />}
+            {entree && qEntree && (
+                <Fenetre titre={`Équipe ${qEntree.numero} : entrée dans l'eau`} onFermer={() => setEntree(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setEntree(null)}>Annuler</button>
+                        <button type="button" className="btn principal" onClick={entrer}>Enregistrer l'entrée</button></>}>
+                    <div className="ligne-champs">
+                        <Champ label="Heure d'entrée"><input type="datetime-local" value={entree.heure} onChange={e => setEntree({ ...entree, heure: e.target.value })} /></Champ>
+                        <Champ label="Heure de sortie estimée"><input type="datetime-local" value={entree.sortieEstimee} onChange={e => setEntree({ ...entree, sortieEstimee: e.target.value })} /></Champ>
+                    </div>
+                    {avertissements(qEntree).length > 0 && (
+                        <div className="avertissements" role="note"><strong>À vérifier :</strong><ul>{avertissements(qEntree).map((a, i) => <li key={i}>{a}</li>)}</ul></div>
+                    )}
+                    <p className="aide">Passé l'heure de sortie estimée, l'équipe est signalée « en retard ».</p>
+                </Fenetre>
+            )}
+            {sortie && (
+                <Fenetre titre={`Équipe ${equipes.find(q => q.id === sortie.id).numero} : sortie`} onFermer={() => setSortie(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setSortie(null)}>Annuler</button>
+                        <button type="button" className="btn principal" onClick={sortir}>Enregistrer la sortie</button></>}>
+                    <Champ label="Heure de sortie"><input type="datetime-local" value={sortie.heure} onChange={e => setSortie({ ...sortie, heure: e.target.value })} /></Champ>
+                    <Champ label="Conclusion"><textarea rows="2" value={sortie.conclusion} onChange={e => setSortie({ ...sortie, conclusion: e.target.value })} placeholder="ex. : objectif atteint, S2 équipé" /></Champ>
+                    <p className="aide">L'intervalle de surface de chaque plongeur de l'équipe démarre à cette heure.</p>
+                </Fenetre>
+            )}
+        </div>
+    );
+};

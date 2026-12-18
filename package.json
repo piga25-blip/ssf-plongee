@@ -7,7 +7,7 @@
   "scripts": {
     "construire": "node outils/construire.js",
     "start": "node outils/construire.js && electron .",
-    "test": "node outils/construire.js && node tests/verif-actions.js && node tests/verif-gaz.js && node tests/verif-charges.js && node tests/verif-stockage.js && node tests/verif-serveur.js && node tests/verif-ecran.js",
+    "test": "node outils/construire.js && node tests/verif-actions.js && node tests/verif-gaz.js && node tests/verif-charges.js && node tests/verif-equipes.js && node tests/verif-stockage.js && node tests/verif-serveur.js && node tests/verif-ecran.js",
     "build": "node outils/construire.js && set NODE_TLS_REJECT_UNAUTHORIZED=0 && electron-builder build --win",
     "build:dir": "node outils/construire.js && set NODE_TLS_REJECT_UNAUTHORIZED=0 && electron-builder build --win --dir"
   },

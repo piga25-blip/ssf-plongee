@@ -13,6 +13,9 @@
 //                 etat : 'a-analyser' | 'en-fabrication' | 'pret' | 'retire' ; seul un bloc « pret » est utilisable
 //   charges       [{ id, numero, description, destination, action, blocIds, entree, objectif, sortie, creeLe }]  (fiche SSF 086)
 //                 étapes dans l'ordre : préparée → entrée → sur objectif → sortie ; un bloc ne peut être que dans une charge non sortie
+//   equipes       [{ id, numero, objectif, tableDeco, heureSortieEstimee, entree, sortie, informations, conclusion, creeLe,
+//                    membres: [{ participantId, role: 'chef'|'equipier', lignes: [{ blocId, kit, pression, melange, equipement, autonomie, tempsEstime, controle, remarque }] }] }]
+//                 (fiche SSF 087) ; préparée → entrée → sortie ; à la sortie, l'intervalle de surface des plongeurs démarre
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
 //                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp, statut, creeLe }]  (fiche SSF 090)
 //                 noms : air → « fait par » + responsable gonflage ; mélange → gestionnaire, vérificateur, TRSP
@@ -21,8 +24,8 @@
 // Incident sont destinées au PC (envoi « a-envoyer », puis « envoyee » au lot 5) ; les autres
 // restent sur ce poste (envoi « local »).
 
-const CATEGORIES = ['Plongeurs', 'Gaz', 'Charges', 'Incident', 'Divers'];
-const CATEGORIES_POUR_LE_PC = ['Gaz', 'Charges', 'Incident'];
+const CATEGORIES = ['Plongeurs', 'Équipes', 'Gaz', 'Charges', 'Incident', 'Divers'];
+const CATEGORIES_POUR_LE_PC = ['Équipes', 'Gaz', 'Charges', 'Incident'];
 const ROLES = ['plongeur', 'porteur'];
 const PREFIXE_MC = 'PLG';
 
@@ -91,6 +94,7 @@ const etatInitial = ({ id, nom, commune, dateDebut, gestionnaire }, maintenant) 
         prochainParticipant: 1,
         blocs: [], prochainBloc: 1,
         charges: [], prochainCharge: 1,
+        equipes: [], prochainEquipe: 1,
         fabrications: [], prochainFabrication: 1,
     };
     return ecrireMC(etat, maintenant, 'Divers', `Ouverture du poste plongée par ${etat.secours.gestionnaire}`);
@@ -143,7 +147,7 @@ const AIR_ADMIS = { min: 20.5, max: 21.5 }; // O2 mesuré pour accepter l'air d'
 
 // Secours enregistré avant le lot 2 : parties manquantes ajoutées
 const completerEtat = (etat) => ({
-    blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1,
+    blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1, equipes: [], prochainEquipe: 1,
     ...etat,
 });
 
@@ -194,9 +198,13 @@ const heureDuJour = (hhmm, maintenant) => {
 const ETAPES_CHARGE = [['entree', 'entrée'], ['objectif', 'sur objectif'], ['sortie', 'sortie']];
 const etapeCharge = (c) => (c.sortie ? 'sortie' : c.objectif ? 'objectif' : c.entree ? 'entree' : 'preparee');
 const chargeDuBloc = (etat, blocId) => (etat.charges || []).find(c => !c.sortie && c.blocIds.includes(blocId));
+const equipeDuBloc = (etat, blocId) => (etat.equipes || []).find(q => !q.sortie && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
+const equipeDuParticipant = (etat, pid) => (etat.equipes || []).find(q => !q.sortie && q.membres.some(m => m.participantId === pid));
 const blocLibre = (etat, b) => {
     const c = chargeDuBloc(etat, b.id);
     if (c) throw refus(`Le bloc ${b.numero} est dans la charge ${c.numero} : sortez-le de la charge d'abord.`);
+    const q = equipeDuBloc(etat, b.id);
+    if (q) throw refus(`Le bloc ${b.numero} est attribué à l'équipe ${q.numero}.`);
 };
 const trouverCharge = (etat, id) => {
     const c = etat.charges.find(x => x.id === id);
@@ -217,6 +225,8 @@ const champsCharge = (etat, c, avant) => {
             if (!u.ok) throw refus(u.raison);
             const autre = chargeDuBloc(etat, id);
             if (autre && autre.id !== avant.id) throw refus(`Le bloc ${b.numero} est déjà dans la charge ${autre.numero}.`);
+            const q = equipeDuBloc(etat, id);
+            if (q) throw refus(`Le bloc ${b.numero} est attribué à l'équipe ${q.numero}.`);
         });
         ch.blocIds = ids;
     }
@@ -224,6 +234,70 @@ const champsCharge = (etat, c, avant) => {
 };
 const listeBlocs = (etat, ids) => ids.map(id => (etat.blocs.find(b => b.id === id) || {}).numero).filter(Boolean);
 const resumeCharge = (etat, c) => `${c.description}${c.blocIds.length ? ` (bloc${c.blocIds.length > 1 ? 's' : ''} ${listeBlocs(etat, c.blocIds).join(', ')})` : ''}${c.destination ? ` → ${c.destination}` : ''}${c.action ? `, ${c.action}` : ''}`;
+
+// ---------------------------------------------------------------- équipes (SSF 087)
+const trouverEquipe = (etat, id) => {
+    const q = etat.equipes.find(x => x.id === id);
+    if (!q) throw refus('Équipe introuvable.');
+    return q;
+};
+const remplacerEquipe = (etat, q) => ({ ...etat, equipes: etat.equipes.map(x => (x.id === q.id ? q : x)) });
+const LIGNE_VIDE = { blocId: null, kit: '', pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' };
+const minutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && isFinite(n) && n >= 0 ? n : null; };
+
+const champsEquipe = (etat, c, avant) => {
+    const q = { ...avant };
+    ['objectif', 'informations', 'conclusion'].forEach(k => { if (k in c) q[k] = texteNet(c[k]); });
+    if ('tableDeco' in c) q.tableDeco = !!c.tableDeco;
+    if ('heureSortieEstimee' in c) q.heureSortieEstimee = c.heureSortieEstimee ? heureValide(c.heureSortieEstimee) : null;
+    if ('membres' in c) {
+        if (avant.entree) throw refus(`L'équipe ${avant.numero} est entrée : sa composition ne change plus.`);
+        const vus = new Set(); const blocsVus = new Set();
+        q.membres = (c.membres || []).map(m => {
+            const p = trouverParticipant(etat, m.participantId);
+            const nom = nomComplet(p.fiche);
+            if (p.role !== 'plongeur') throw refus(`${nom} n'est pas inscrit comme plongeur.`);
+            if (p.depart) throw refus(`${nom} est parti du secours.`);
+            if (vus.has(p.id)) throw refus(`${nom} est inscrit deux fois dans l'équipe.`);
+            vus.add(p.id);
+            const autre = equipeDuParticipant(etat, p.id);
+            if (autre && autre.id !== avant.id) throw refus(`${nom} est déjà dans l'équipe ${autre.numero}.`);
+            const lignes = (m.lignes || []).filter(l => l && (l.blocId || texteNet(l.kit) || texteNet(l.equipement))).map(l => {
+                const ligne = { ...LIGNE_VIDE };
+                ['kit', 'pression', 'melange', 'equipement', 'autonomie', 'tempsEstime', 'remarque'].forEach(k => { ligne[k] = texteNet(l[k]); });
+                ligne.controle = !!l.controle;
+                if (l.blocId) {
+                    const b = trouverBloc(etat, l.blocId);
+                    if (blocsVus.has(b.id)) throw refus(`Le bloc ${b.numero} est attribué deux fois.`);
+                    blocsVus.add(b.id);
+                    const u = blocUtilisable(etat, b.id);
+                    if (!u.ok) throw refus(u.raison);
+                    const ch = chargeDuBloc(etat, b.id);
+                    if (ch) throw refus(`Le bloc ${b.numero} est dans la charge ${ch.numero}.`);
+                    const qb = equipeDuBloc(etat, b.id);
+                    if (qb && qb.id !== avant.id) throw refus(`Le bloc ${b.numero} est attribué à l'équipe ${qb.numero}.`);
+                    ligne.blocId = b.id;
+                }
+                return ligne;
+            });
+            return { participantId: p.id, role: m.role === 'chef' ? 'chef' : 'equipier', lignes };
+        });
+    }
+    return q;
+};
+
+// Texte d'une ligne de matériel : « bloc 7 (12 L, Trimix 18/45, 198 b) » ou « Recycleur JJ »
+const texteLigne = (etat, l) => {
+    if (l.blocId) {
+        const b = etat.blocs.find(x => x.id === l.blocId) || {};
+        return `bloc ${b.numero}${b.volume ? ` ${b.volume} L` : ''}`;
+    }
+    return l.kit || l.equipement;
+};
+const resumeEquipe = (etat, q) => q.membres.map(m => {
+    const p = etat.participants.find(x => x.id === m.participantId);
+    return `${p ? nomComplet(p.fiche) : '?'}${m.role === 'chef' ? ' (chef)' : ''}`;
+}).join(', ');
 
 // Garde-fou : un bloc ne peut être affecté à un plongeur ou mis dans une charge que s'il est prêt
 const blocUtilisable = (etat, blocId) => {
@@ -353,6 +427,8 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         case 'participant-depart': {
             const p = trouverParticipant(etat, action.id);
+            const eq = equipeDuParticipant(etat, p.id);
+            if (eq) throw refus(`${nomComplet(p.fiche)} est dans l'équipe ${eq.numero} : ${eq.entree ? 'attendez sa sortie' : 'enlevez-le de l\'équipe'} d'abord.`);
             if (p.depart) throw refus(`${nomComplet(p.fiche)} est déjà parti.`);
             const heure = heureValide(action.heure, maintenant);
             const suivant = remplacerParticipant(etat, { ...p, depart: heure });
@@ -368,6 +444,8 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         case 'participant-retirer': {
             const p = trouverParticipant(etat, action.id);
+            const eq = equipeDuParticipant(etat, p.id);
+            if (eq) throw refus(`${nomComplet(p.fiche)} est dans l'équipe ${eq.numero} : ${eq.entree ? 'attendez sa sortie' : 'enlevez-le de l\'équipe'} d'abord.`);
             const suivant = { ...etat, participants: etat.participants.filter(x => x.id !== p.id) };
             return ecrireMC(suivant, maintenant, 'Plongeurs', `${nomComplet(p.fiche)} retiré de la liste (inscription par erreur)`);
         }
@@ -608,6 +686,85 @@ const appliquer = (etatRecu, action, maintenant) => {
             return ecrireMC({ ...etat, charges: etat.charges.filter(x => x.id !== c.id) }, maintenant, 'Charges', `Charge ${c.numero} supprimée (saisie par erreur)`);
         }
 
+        // ------------------------------------------------------------ équipes
+        case 'equipe-ajouter': {
+            const q0 = champsEquipe(etat, { membres: [], ...(action.champs || {}) }, { objectif: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [] });
+            const q = { ...q0, id: `E${etat.prochainEquipe}`, numero: etat.prochainEquipe, entree: null, sortie: null, creeLe: maintenant };
+            return { ...etat, equipes: [...etat.equipes, q], prochainEquipe: etat.prochainEquipe + 1 };
+        }
+
+        case 'equipe-modifier': {
+            const avant = trouverEquipe(etat, action.id);
+            if (avant.sortie && Object.keys(action.champs || {}).some(k => !['informations', 'conclusion'].includes(k))) {
+                throw refus(`L'équipe ${avant.numero} est sortie : seules les informations et la conclusion se modifient.`);
+            }
+            return remplacerEquipe(etat, champsEquipe(etat, action.champs || {}, avant));
+        }
+
+        case 'equipe-entree': {
+            const q = trouverEquipe(etat, action.id);
+            if (q.entree) throw refus(`L'équipe ${q.numero} est déjà entrée.`);
+            if (!q.membres.length) throw refus('L\'équipe n\'a aucun plongeur.');
+            const chefs = q.membres.filter(m => m.role === 'chef');
+            if (chefs.length !== 1) throw refus('L\'équipe doit avoir un chef d\'équipe, et un seul.');
+            q.membres.forEach(m => {
+                const p = trouverParticipant(etat, m.participantId);
+                if (p.depart) throw refus(`${nomComplet(p.fiche)} est parti du secours.`);
+                if (!m.lignes.length) throw refus(`${nomComplet(p.fiche)} n'a ni bouteille ni kit.`);
+                m.lignes.forEach(l => {
+                    if (l.blocId) { const u = blocUtilisable(etat, l.blocId); if (!u.ok) throw refus(u.raison); }
+                    if (!l.controle) throw refus(`Contrôle du matériel non fait : ${nomComplet(p.fiche)}, ${texteLigne(etat, l)}.`);
+                });
+            });
+            const heure = heureValide(action.heure, maintenant);
+            const sortieEstimee = action.heureSortieEstimee ? heureValide(action.heureSortieEstimee) : q.heureSortieEstimee;
+            if (!sortieEstimee) throw refus('Indiquez l\'heure de sortie estimée.');
+            if (sortieEstimee <= heure) throw refus('L\'heure de sortie estimée doit être après l\'entrée.');
+            // pression et mélange des blocs figés à l'entrée
+            const membres = q.membres.map(m => ({ ...m, lignes: m.lignes.map(l => {
+                if (!l.blocId) return l;
+                const b = etat.blocs.find(x => x.id === l.blocId);
+                return { ...l, pression: b.pression != null ? String(b.pression) : l.pression, melange: nomMelange(b.o2, b.he) };
+            }) }));
+            const entree = { ...q, membres, entree: heure, heureSortieEstimee: sortieEstimee };
+            return ecrireMC(remplacerEquipe(etat, entree), heure, 'Équipes',
+                `Équipe ${q.numero} entrée à ${heureLisible(heure)} (sortie estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}`);
+        }
+
+        case 'equipe-sortie': {
+            const q = trouverEquipe(etat, action.id);
+            if (!q.entree) throw refus(`L'équipe ${q.numero} n'est pas entrée.`);
+            if (q.sortie) throw refus(`L'équipe ${q.numero} est déjà sortie.`);
+            const heure = heureValide(action.heure, maintenant);
+            if (heure < q.entree) throw refus('L\'heure de sortie est avant l\'entrée.');
+            let suivant = remplacerEquipe(etat, { ...q, sortie: heure, conclusion: 'conclusion' in action ? texteNet(action.conclusion) : q.conclusion });
+            // l'intervalle de surface de chaque plongeur démarre
+            q.membres.forEach(m => {
+                const p = suivant.participants.find(x => x.id === m.participantId);
+                if (p) suivant = remplacerParticipant(suivant, { ...p, derniereSortie: heure });
+            });
+            const conclusion = texteNet(action.conclusion);
+            return ecrireMC(suivant, heure, 'Équipes',
+                `Équipe ${q.numero} sortie à ${heureLisible(heure)} — ${resumeEquipe(etat, q)}${conclusion ? ` : ${conclusion}` : ''}`);
+        }
+
+        case 'equipe-annuler-etape': {
+            const q = trouverEquipe(etat, action.id);
+            if (q.sortie) {
+                if (q.membres.some(m => { const o = equipeDuParticipant(etat, m.participantId); return o && o.id !== q.id; })) throw refus('Un plongeur de cette équipe est maintenant dans une autre équipe.');
+                if (q.membres.some(m => m.lignes.some(l => l.blocId && (chargeDuBloc(etat, l.blocId) || equipeDuBloc(etat, l.blocId))))) throw refus('Un bloc de cette équipe est maintenant ailleurs.');
+                return ecrireMC(remplacerEquipe(etat, { ...q, sortie: null }), maintenant, 'Équipes', `Équipe ${q.numero} : sortie de ${heureLisible(q.sortie)} annulée (saisie par erreur)`);
+            }
+            if (q.entree) return ecrireMC(remplacerEquipe(etat, { ...q, entree: null }), maintenant, 'Équipes', `Équipe ${q.numero} : entrée de ${heureLisible(q.entree)} annulée (saisie par erreur)`);
+            throw refus(`L'équipe ${q.numero} n'est pas encore entrée.`);
+        }
+
+        case 'equipe-supprimer': {
+            const q = trouverEquipe(etat, action.id);
+            if (q.entree) throw refus(`L'équipe ${q.numero} est déjà entrée : elle ne peut plus être supprimée.`);
+            return { ...etat, equipes: etat.equipes.filter(x => x.id !== q.id) };
+        }
+
         default:
             throw refus(`Action inconnue : ${action.type}`);
     }
@@ -615,5 +772,5 @@ const appliquer = (etatRecu, action, maintenant) => {
 
 module.exports = {
     CATEGORIES, CATEGORIES_POUR_LE_PC, ROLES, FICHE_VIDE, ETATS_BLOC, ETAPES_090,
-    etatInitial, appliquer, completerEtat, blocUtilisable, nomMelange, chargeDuBloc, etapeCharge, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
+    etatInitial, appliquer, completerEtat, blocUtilisable, nomMelange, chargeDuBloc, etapeCharge, equipeDuBloc, equipeDuParticipant, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
 };

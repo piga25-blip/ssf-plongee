@@ -1,6 +1,6 @@
 // Main courante plongée (SSF 092) : lignes PLG-001, PLG-002…
-const CATEGORIES_MC = ['Plongeurs', 'Gaz', 'Charges', 'Incident', 'Divers'];
-const POUR_LE_PC = ['Gaz', 'Charges', 'Incident'];
+const CATEGORIES_MC = ['Plongeurs', 'Équipes', 'Gaz', 'Charges', 'Incident', 'Divers'];
+const POUR_LE_PC = ['Équipes', 'Gaz', 'Charges', 'Incident'];
 const LIBELLE_ENVOI = { local: ['Ce poste', ''], 'a-envoyer': ['À envoyer au PC', 'attente'], envoyee: ['Envoyée au PC', 'ok'] };
 
 const MainCourante = ({ etat, agir, montrer, verrouille }) => {

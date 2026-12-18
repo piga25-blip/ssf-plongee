@@ -111,6 +111,35 @@ legend small { font-weight: 400; color: var(--gris); }
 .blocs td:nth-child(1), .blocs td:nth-child(2), .blocs td:nth-child(3) { white-space: nowrap; }
 .saisie-blocs td { padding: 4px 6px; }
 .charges td { vertical-align: top; }
+.badge.eau { background: var(--eau-clair); color: var(--eau); }
+.cartes-equipes { display: flex; flex-direction: column; gap: 12px; }
+.carte-equipe { background: #fff; border: 1px solid var(--bord); border-radius: 10px; padding: 12px 16px; }
+.carte-equipe.retard { border: 2px solid var(--rouge); background: #fff7f7; }
+.carte-equipe.sortie { background: #fafafa; }
+.carte-haut { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.carte-haut h3 { margin: 0; font-size: 1.1rem; color: var(--bleu); }
+.horaires { color: #334155; font-size: .9rem; }
+.reste { font-weight: 600; color: var(--eau); }
+.bandeau-retard { display: flex; align-items: center; gap: 12px; background: var(--rouge); color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 8px; margin: 6px 0; }
+.carte-equipe .membres .badge { margin-left: 6px; }
+.alerte-retard { background: var(--rouge); color: #fff; font-weight: 700; padding: 3px 10px; border-radius: 6px; }
+.carte-equipe .objectif { margin: 6px 0 2px; }
+.carte-equipe .membres { margin: 6px 0; padding-left: 18px; }
+.carte-equipe .membres li { margin: 3px 0; }
+.carte-equipe .boutons { display: flex; gap: 6px; margin-top: 6px; }
+.entete-fiche { margin: 0 0 10px; }
+.membre-equipe .boutons-membre { display: flex; gap: 6px; margin: 2px 0 8px; }
+.lignes-087 { margin-bottom: 8px; }
+.lignes-087 th { font-size: .72rem; padding: 6px; }
+.lignes-087 td { padding: 4px; vertical-align: top; }
+.lignes-087 input, .lignes-087 select { width: 100%; box-sizing: border-box; }
+.lignes-087 input.court { width: 70px; }
+.lignes-087 td.controle { min-width: 150px; }
+.lignes-087 td.controle .case { margin: 2px 0 4px; }
+.champ-alerte { border-color: var(--rouge) !important; background: var(--rouge-clair); }
+.avertissements { background: var(--orange-clair); border: 1px solid #f6d28b; border-radius: 8px; padding: 8px 12px; margin: 4px 0 8px; }
+.avertissements ul { margin: 4px 0 0; padding-left: 18px; }
+.mc tr.cat-équipes td:nth-child(3) { color: var(--eau); font-weight: 600; }
 .charges td:nth-child(n+5) { white-space: nowrap; }
 .numero-charge { font-weight: 700; font-size: 1.1rem; }
 .liste-blocs-charge { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin-bottom: 6px; }

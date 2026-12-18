@@ -6,7 +6,7 @@ const Babel = require('./babel.min.js');
 
 const ORDRE = [
     'outils.jsx', 'api.jsx', 'composants.jsx', 'FichePlongeur.jsx', 'FichierPlongeurs.jsx',
-    'Participants.jsx', 'MainCourante.jsx', 'Gaz.jsx', 'Charges.jsx', 'Secours.jsx', 'Accueil.jsx', 'App.jsx',
+    'Participants.jsx', 'MainCourante.jsx', 'Gaz.jsx', 'Charges.jsx', 'Equipes.jsx', 'Secours.jsx', 'Accueil.jsx', 'App.jsx',
 ];
 const src = path.join(__dirname, '..', 'src');
 const presents = fs.readdirSync(src).filter(f => f.endsWith('.jsx'));

@@ -668,7 +668,9 @@ const Participants = ({
       className: c.expire ? 'alerte' : ''
     }, dateCourte(p.fiche.certificatMedical), c.expire ? ' ⚠ plus d\'un an' : '') : /*#__PURE__*/React.createElement("span", {
       className: "alerte"
-    }, "non renseign\xE9")), /*#__PURE__*/React.createElement("td", null, heureEtJour(p.arrivee, maintenant), p.depart && /*#__PURE__*/React.createElement("div", {
+    }, "non renseign\xE9")), /*#__PURE__*/React.createElement("td", null, heureEtJour(p.arrivee, maintenant), equipeActiveDuPlongeur(etat, p.id) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Badge, {
+      type: equipeActiveDuPlongeur(etat, p.id).entree ? 'eau' : ''
+    }, equipeActiveDuPlongeur(etat, p.id).entree ? '🌊 dans l\'eau' : '🤿', " \xB7 \xE9quipe ", equipeActiveDuPlongeur(etat, p.id).numero)), p.depart && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
     }, "parti \xE0 ", heureEtJour(p.depart, maintenant))), /*#__PURE__*/React.createElement("td", null, p.role !== 'plongeur' ? /*#__PURE__*/React.createElement("span", {
       className: "discret-texte"
@@ -929,8 +931,8 @@ const Participants = ({
 };
 // ---- MainCourante.jsx
 // Main courante plongée (SSF 092) : lignes PLG-001, PLG-002…
-const CATEGORIES_MC = ['Plongeurs', 'Gaz', 'Charges', 'Incident', 'Divers'];
-const POUR_LE_PC = ['Gaz', 'Charges', 'Incident'];
+const CATEGORIES_MC = ['Plongeurs', 'Équipes', 'Gaz', 'Charges', 'Incident', 'Divers'];
+const POUR_LE_PC = ['Équipes', 'Gaz', 'Charges', 'Incident'];
 const LIBELLE_ENVOI = {
   local: ['Ce poste', ''],
   'a-envoyer': ['À envoyer au PC', 'attente'],
@@ -1622,6 +1624,13 @@ const Gaz = ({
   montrer,
   verrouille
 }) => {
+  // Bloc réservé par une charge ou une équipe pas encore sortie
+  const occupation = b => {
+    const c = chargeActiveDuBloc(etat, b.id);
+    if (c) return `📦 charge ${c.numero}`;
+    const q = equipeActiveDuBloc(etat, b.id);
+    return q ? `🤿 équipe ${q.numero}` : null;
+  };
   const maintenant = useMaintenant();
   const [edition, setEdition] = useState(null); // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
   const [ajout, setAjout] = useState(false);
@@ -1755,9 +1764,9 @@ const Gaz = ({
       className: "discret-texte"
     }, teneursDuBloc(b))), /*#__PURE__*/React.createElement("td", null, b.pression != null ? `${b.pression} b` : '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(Badge, {
       type: type
-    }, libelle), chargeActiveDuBloc(etat, b.id) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Badge, {
+    }, libelle), occupation(b) && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Badge, {
       type: "attente"
-    }, "\uD83D\uDCE6 charge ", chargeActiveDuBloc(etat, b.id).numero)), b.motifRetrait && /*#__PURE__*/React.createElement("div", {
+    }, occupation(b))), b.motifRetrait && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
     }, b.motifRetrait)), /*#__PURE__*/React.createElement("td", null, b.gonflageAir ? /*#__PURE__*/React.createElement(React.Fragment, null, heureEtJour(b.gonflageAir.heure, maintenant), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
@@ -1767,9 +1776,9 @@ const Gaz = ({
       className: "discret-texte"
     }, b.derniereAnalyse.trsp ? `gest. ${b.derniereAnalyse.par}, vérif. ${b.derniereAnalyse.verificateur}, TRSP ${b.derniereAnalyse.trsp}` : `analyse par ${b.derniereAnalyse.par}`)) : '—'), /*#__PURE__*/React.createElement("td", {
       className: "actions-ligne non-imprime"
-    }, !verrouille && chargeActiveDuBloc(etat, b.id) && /*#__PURE__*/React.createElement("span", {
+    }, !verrouille && occupation(b) && /*#__PURE__*/React.createElement("span", {
       className: "discret-texte"
-    }, "dans la charge ", chargeActiveDuBloc(etat, b.id).numero), !verrouille && b.etat !== 'retire' && !chargeActiveDuBloc(etat, b.id) && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
+    }, occupation(b), " : bloc r\xE9serv\xE9"), !verrouille && b.etat !== 'retire' && !occupation(b) && /*#__PURE__*/React.createElement(React.Fragment, null, b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
       title: "Gonfl\xE9 (ou regonfl\xE9) \xE0 l'air au compresseur",
@@ -1829,7 +1838,7 @@ const Gaz = ({
         type: 'bloc-remettre',
         id: b.id
       }).catch(e => montrer(e.message, 'erreur'))
-    }, "Remettre en service"), !verrouille && b.etat !== 'en-fabrication' && !chargeActiveDuBloc(etat, b.id) && !fabrications.some(f => f.blocId === b.id) && /*#__PURE__*/React.createElement("button", {
+    }, "Remettre en service"), !verrouille && b.etat !== 'en-fabrication' && !occupation(b) && !fabrications.some(f => f.blocId === b.id) && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn discret petit",
       title: "Supprimer (saisi par erreur)",
@@ -2346,9 +2355,619 @@ const Charges = ({
     })
   }))));
 };
+// ---- Equipes.jsx
+// Équipes de plongée (fiche SSF 087) : composition, matériel contrôlé, entrée, sortie estimée, sortie
+const LIGNE_EQUIPE = () => ({
+  blocId: null,
+  kit: '',
+  pression: '',
+  melange: '',
+  equipement: '',
+  autonomie: '',
+  tempsEstime: '',
+  controle: false,
+  remarque: ''
+});
+const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
+const equipeActiveDuPlongeur = (etat, pid, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.participantId === pid));
+const nombreMinutes = v => {
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return String(v ?? '').trim() !== '' && isFinite(n) ? n : null;
+};
+const etatEquipe = q => q.sortie ? ['Sortie', 'ok'] : q.entree ? ['Dans l\'eau', 'eau'] : ['Préparée', ''];
+
+// ---------------------------------------------------------------- fiche SSF 087 (édition)
+const FicheEquipe = ({
+  etat,
+  equipe,
+  agir,
+  montrer,
+  onFermer,
+  verrouille
+}) => {
+  const [q, setQ] = useState(() => ({
+    objectif: '',
+    tableDeco: false,
+    heureSortieEstimee: null,
+    informations: '',
+    conclusion: '',
+    membres: [],
+    ...(equipe || {})
+  }));
+  const entree = !!(equipe && equipe.entree);
+  const sortie = !!(equipe && equipe.sortie);
+  const compositionFigee = verrouille || entree;
+  const blocs = etat.blocs || [];
+  const participant = id => etat.participants.find(p => p.id === id);
+  const plongeursLibres = etat.participants.filter(p => p.role === 'plongeur' && !p.depart && !equipeActiveDuPlongeur(etat, p.id, equipe && equipe.id));
+  const blocsPossibles = (pid, blocActuel) => blocs.filter(b => b.id === blocActuel || b.etat === 'pret' && !chargeActiveDuBloc(etat, b.id) && !equipeActiveDuBloc(etat, b.id, equipe && equipe.id) && !q.membres.some(m => m.lignes.some(l => l.blocId === b.id))).sort((a, b) => (b.participantId === pid) - (a.participantId === pid));
+  const changerMembre = (i, m) => setQ({
+    ...q,
+    membres: q.membres.map((x, j) => j === i ? m : x)
+  });
+  const changerLigne = (i, k, l) => {
+    const m = q.membres[i];
+    changerMembre(i, {
+      ...m,
+      lignes: m.lignes.map((x, j) => j === k ? l : x)
+    });
+  };
+  const ajouterMembre = pid => {
+    if (!pid) return;
+    // ses blocs prêts et libres sont proposés d'office
+    const siens = blocsPossibles(pid).filter(b => b.participantId === pid).map(b => ({
+      ...LIGNE_EQUIPE(),
+      blocId: b.id
+    }));
+    setQ({
+      ...q,
+      membres: [...q.membres, {
+        participantId: pid,
+        role: q.membres.some(m => m.role === 'chef') ? 'equipier' : 'chef',
+        lignes: siens.length ? siens : [LIGNE_EQUIPE()]
+      }]
+    });
+  };
+  const choisirChef = i => setQ({
+    ...q,
+    membres: q.membres.map((m, j) => ({
+      ...m,
+      role: j === i ? 'chef' : 'equipier'
+    }))
+  });
+  const enregistrer = () => {
+    const champs = sortie ? {
+      informations: q.informations,
+      conclusion: q.conclusion
+    } : entree ? {
+      objectif: q.objectif,
+      tableDeco: q.tableDeco,
+      informations: q.informations,
+      conclusion: q.conclusion,
+      heureSortieEstimee: q.heureSortieEstimee
+    } : {
+      objectif: q.objectif,
+      tableDeco: q.tableDeco,
+      informations: q.informations,
+      conclusion: q.conclusion,
+      heureSortieEstimee: q.heureSortieEstimee,
+      membres: q.membres
+    };
+    agir(equipe ? {
+      type: 'equipe-modifier',
+      id: equipe.id,
+      champs
+    } : {
+      type: 'equipe-ajouter',
+      champs
+    }).then(() => {
+      montrer(equipe ? 'Équipe enregistrée' : 'Équipe préparée');
+      onFermer();
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const imprimer = () => {
+    document.body.classList.add('imprime-fenetre');
+    window.print();
+    document.body.classList.remove('imprime-fenetre');
+  };
+  return /*#__PURE__*/React.createElement(Fenetre, {
+    large: true,
+    titre: `Fiche de gestion des plongeurs (SSF 087) — ${equipe ? `équipe ${equipe.numero}` : 'nouvelle équipe'}`,
+    onFermer: onFermer,
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, equipe && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: imprimer
+    }, "\uD83D\uDDA8 Imprimer la fiche"), /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: onFermer
+    }, verrouille ? 'Fermer' : 'Annuler'), !verrouille && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrer
+    }, "Enregistrer"))
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "entete-fiche"
+  }, "Cavit\xE9 : ", /*#__PURE__*/React.createElement("strong", null, etat.secours.nom), etat.secours.commune ? ` (${etat.secours.commune})` : '', " \xB7 Date : ", dateCourte(etat.secours.dateDebut), equipe && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 Entr\xE9e : ", /*#__PURE__*/React.createElement("strong", null, equipe.entree ? heureCourte(equipe.entree) : '—'), " \xB7 Sortie : ", /*#__PURE__*/React.createElement("strong", null, equipe.sortie ? heureCourte(equipe.sortie) : '—'))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Objectif",
+    large: true
+  }, /*#__PURE__*/React.createElement("input", {
+    value: q.objectif,
+    disabled: verrouille || sortie,
+    onChange: e => setQ({
+      ...q,
+      objectif: e.target.value
+    }),
+    placeholder: "ex. : \xE9quiper le S2, relais de blocs",
+    autoFocus: !equipe
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure de sortie estim\xE9e",
+    aide: "Peut aussi \xEAtre donn\xE9e au moment de l'entr\xE9e."
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: versChampHeure(q.heureSortieEstimee) && q.heureSortieEstimee ? versChampHeure(q.heureSortieEstimee) : '',
+    disabled: verrouille || sortie,
+    onChange: e => setQ({
+      ...q,
+      heureSortieEstimee: depuisChampHeure(e.target.value)
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Table de d\xE9compression associ\xE9e",
+    groupe: true
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "bascule"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": q.tableDeco === true,
+    disabled: verrouille || sortie,
+    onClick: () => setQ({
+      ...q,
+      tableDeco: true
+    })
+  }, "Oui"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": q.tableDeco === false,
+    disabled: verrouille || sortie,
+    onClick: () => setQ({
+      ...q,
+      tableDeco: false
+    })
+  }, "Non")))), q.membres.map((m, i) => {
+    const p = participant(m.participantId);
+    return /*#__PURE__*/React.createElement("fieldset", {
+      key: m.participantId,
+      className: "membre-equipe"
+    }, /*#__PURE__*/React.createElement("legend", null, p ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, p.fiche.nom), " ", p.fiche.prenom) : '?', " \u2014 ", m.role === 'chef' ? 'chef d\'équipe' : 'équipier'), !compositionFigee && /*#__PURE__*/React.createElement("div", {
+      className: "boutons-membre"
+    }, m.role !== 'chef' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => choisirChef(i)
+    }, "Nommer chef d'\xE9quipe"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      onClick: () => setQ({
+        ...q,
+        membres: q.membres.filter((_, j) => j !== i)
+      })
+    }, "Enlever de l'\xE9quipe")), /*#__PURE__*/React.createElement("table", {
+      className: "tableau lignes-087"
+    }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Bouteille / kit"), /*#__PURE__*/React.createElement("th", null, "\xC9quipement sp\xE9cifique"), /*#__PURE__*/React.createElement("th", null, "Pression"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange"), /*#__PURE__*/React.createElement("th", null, "Autonomie maxi (min)"), /*#__PURE__*/React.createElement("th", null, "Temps de plong\xE9e estim\xE9 (min)"), /*#__PURE__*/React.createElement("th", null, "Contr\xF4le mat\xE9riel"), !compositionFigee && /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, m.lignes.map((l, k) => {
+      const b = l.blocId && blocs.find(x => x.id === l.blocId);
+      const pression = entree ? l.pression : b ? b.pression ?? '' : l.pression;
+      const melange = entree ? l.melange : b ? Melange.nomMelange(b.o2, b.he) : l.melange;
+      const alerte = nombreMinutes(l.tempsEstime) != null && nombreMinutes(l.autonomie) != null && nombreMinutes(l.tempsEstime) > nombreMinutes(l.autonomie);
+      const nom = p ? nomComplet(p.fiche) : '';
+      return /*#__PURE__*/React.createElement("tr", {
+        key: k
+      }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("select", {
+        "aria-label": `Bouteille ou kit ${k + 1} de ${nom}`,
+        value: l.blocId || '',
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          blocId: e.target.value || null
+        })
+      }, blocsPossibles(m.participantId, l.blocId).map(x => /*#__PURE__*/React.createElement("option", {
+        key: x.id,
+        value: x.id
+      }, "Bloc ", x.numero, x.volume ? ` · ${x.volume} L` : '', x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`)), /*#__PURE__*/React.createElement("option", {
+        value: ""
+      }, "Autre (kit, recycleur\u2026)")), !l.blocId && /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Kit ${k + 1} de ${nom}`,
+        value: l.kit,
+        disabled: compositionFigee,
+        placeholder: "ex. : recycleur JJ",
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          kit: e.target.value
+        })
+      })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Équipement ${k + 1} de ${nom}`,
+        value: l.equipement,
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          equipement: e.target.value
+        })
+      })), /*#__PURE__*/React.createElement("td", null, l.blocId ? /*#__PURE__*/React.createElement("span", null, pression !== '' ? `${pression} b` : '—') : /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Pression ${k + 1} de ${nom}`,
+        value: l.pression,
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          pression: e.target.value
+        }),
+        className: "court"
+      })), /*#__PURE__*/React.createElement("td", null, l.blocId ? /*#__PURE__*/React.createElement("span", null, melange) : /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Mélange ${k + 1} de ${nom}`,
+        value: l.melange,
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          melange: e.target.value
+        })
+      })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Autonomie ${k + 1} de ${nom}`,
+        inputMode: "numeric",
+        className: "court",
+        value: l.autonomie,
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          autonomie: e.target.value
+        })
+      })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Temps estimé ${k + 1} de ${nom}`,
+        inputMode: "numeric",
+        className: 'court' + (alerte ? ' champ-alerte' : ''),
+        title: alerte ? 'Temps estimé supérieur à l\'autonomie' : '',
+        value: l.tempsEstime,
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          tempsEstime: e.target.value
+        })
+      })), /*#__PURE__*/React.createElement("td", {
+        className: "controle"
+      }, /*#__PURE__*/React.createElement("label", {
+        className: "case"
+      }, /*#__PURE__*/React.createElement("input", {
+        type: "checkbox",
+        "aria-label": `Contrôle ${k + 1} de ${nom}`,
+        checked: l.controle,
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          controle: e.target.checked
+        })
+      }), " fait"), /*#__PURE__*/React.createElement("input", {
+        "aria-label": `Remarque contrôle ${k + 1} de ${nom}`,
+        value: l.remarque,
+        disabled: compositionFigee,
+        placeholder: "remarque",
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          remarque: e.target.value
+        })
+      })), !compositionFigee && /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "btn discret petit",
+        "aria-label": `Enlever la ligne ${k + 1} de ${nom}`,
+        onClick: () => changerMembre(i, {
+          ...m,
+          lignes: m.lignes.filter((_, j) => j !== k)
+        })
+      }, "\u2715")));
+    }))), !compositionFigee && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => changerMembre(i, {
+        ...m,
+        lignes: [...m.lignes, {
+          ...LIGNE_EQUIPE(),
+          blocId: (blocsPossibles(m.participantId)[0] || {}).id || null
+        }]
+      })
+    }, "+ Bouteille ou kit"));
+  }), !compositionFigee && /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Ajouter un plongeur \xE0 l'\xE9quipe"
+  }, /*#__PURE__*/React.createElement("select", {
+    value: "",
+    onChange: e => ajouterMembre(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u2014 choisir \u2014"), plongeursLibres.filter(p => !q.membres.some(m => m.participantId === p.id)).map(p => /*#__PURE__*/React.createElement("option", {
+    key: p.id,
+    value: p.id
+  }, nomComplet(p.fiche)))))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Informations diverses",
+    large: true
+  }, /*#__PURE__*/React.createElement("textarea", {
+    rows: "2",
+    value: q.informations,
+    disabled: verrouille,
+    onChange: e => setQ({
+      ...q,
+      informations: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Conclusion",
+    large: true
+  }, /*#__PURE__*/React.createElement("textarea", {
+    rows: "2",
+    value: q.conclusion,
+    disabled: verrouille,
+    onChange: e => setQ({
+      ...q,
+      conclusion: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "L'entr\xE9e demande un seul chef d'\xE9quipe, au moins une bouteille ou un kit par plongeur, tous les contr\xF4les faits et des blocs pr\xEAts. Aucun calcul de d\xE9compression n'est fait."));
+};
+
+// ---------------------------------------------------------------- onglet
+const Equipes = ({
+  etat,
+  agir,
+  montrer,
+  verrouille
+}) => {
+  const maintenant = useMaintenant(15000);
+  const [fiche, setFiche] = useState(null); // { id } ou { nouvelle: true }
+  const [entree, setEntree] = useState(null); // { id, heure, sortieEstimee }
+  const [sortie, setSortie] = useState(null); // { id, heure, conclusion }
+  const equipes = etat.equipes || [];
+  const participant = id => etat.participants.find(p => p.id === id);
+  const ordre = q => q.sortie ? 2 : q.entree ? 0 : 1;
+  const triees = equipes.slice().sort((a, b) => ordre(a) - ordre(b) || b.numero - a.numero);
+  const dansLEau = equipes.filter(q => q.entree && !q.sortie);
+  const ouvrirEntree = q => {
+    const temps = Math.max(0, ...q.membres.flatMap(m => m.lignes.map(l => nombreMinutes(l.tempsEstime) || 0)));
+    const prevue = q.heureSortieEstimee || (temps ? new Date(Date.now() + temps * 60000).toISOString() : null);
+    setEntree({
+      id: q.id,
+      heure: versChampHeure(),
+      sortieEstimee: prevue ? versChampHeure(prevue) : ''
+    });
+  };
+  const entrer = () => agir({
+    type: 'equipe-entree',
+    id: entree.id,
+    heure: depuisChampHeure(entree.heure),
+    heureSortieEstimee: depuisChampHeure(entree.sortieEstimee)
+  }).then(() => setEntree(null)).catch(e => montrer(e.message, 'erreur'));
+  const sortir = () => agir({
+    type: 'equipe-sortie',
+    id: sortie.id,
+    heure: depuisChampHeure(sortie.heure),
+    conclusion: sortie.conclusion
+  }).then(() => {
+    montrer('Équipe sortie : intervalle de surface démarré');
+    setSortie(null);
+  }).catch(e => montrer(e.message, 'erreur'));
+  const annulerEtape = async q => {
+    const quoi = q.sortie ? `la sortie de ${heureCourte(q.sortie)}` : `l'entrée de ${heureCourte(q.entree)}`;
+    if (!(await confirmer(`Annuler ${quoi} de l'équipe ${q.numero} ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, {
+      bouton: 'Annuler l\'étape',
+      danger: true
+    }))) return;
+    agir({
+      type: 'equipe-annuler-etape',
+      id: q.id
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+  const supprimer = async q => {
+    if (!(await confirmer(`Supprimer l'équipe ${q.numero} ?\nElle n'est pas encore entrée ; ses blocs redeviennent libres.`, {
+      bouton: 'Supprimer',
+      danger: true
+    }))) return;
+    agir({
+      type: 'equipe-supprimer',
+      id: q.id
+    }).catch(e => montrer(e.message, 'erreur'));
+  };
+
+  // Points à vérifier avant l'entrée (aide seulement, ne bloque pas)
+  const avertissements = q => q.membres.flatMap(m => {
+    const p = participant(m.participantId);
+    if (!p) return [];
+    const nom = nomComplet(p.fiche);
+    const a = [];
+    const c = etatCertificat(p.fiche.certificatMedical, maintenant);
+    if (!c) a.push(`${nom} : certificat médical non renseigné`);else if (c.expire) a.push(`${nom} : certificat médical de plus d'un an`);
+    if (p.derniereSortie) a.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
+    m.lignes.forEach(l => {
+      const t = nombreMinutes(l.tempsEstime),
+        au = nombreMinutes(l.autonomie);
+      if (t != null && au != null && t > au) a.push(`${nom} : temps estimé (${t} min) supérieur à l'autonomie (${au} min)`);
+    });
+    return a;
+  });
+  const ficheOuverte = fiche && (fiche.nouvelle ? null : equipes.find(q => q.id === fiche.id));
+  const qEntree = entree && equipes.find(q => q.id === entree.id);
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "barre-outils"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, dansLEau.length), " \xE9quipe", dansLEau.length > 1 ? 's' : '', " dans l'eau \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => !q.entree).length), " pr\xE9par\xE9e", equipes.filter(q => !q.entree).length > 1 ? 's' : '', " \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => q.sortie).length), " sortie", equipes.filter(q => q.sortie).length > 1 ? 's' : ''), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), !verrouille && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn principal",
+    onClick: () => setFiche({
+      nouvelle: true
+    })
+  }, "+ Nouvelle \xE9quipe")), triees.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucune \xE9quipe. Composez l'\xE9quipe qui part : plongeurs, bouteilles, contr\xF4le du mat\xE9riel.") : /*#__PURE__*/React.createElement("div", {
+    className: "cartes-equipes"
+  }, triees.map(q => {
+    const [libelle, type] = etatEquipe(q);
+    const retard = q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee);
+    const reste = q.entree && !q.sortie && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
+    return /*#__PURE__*/React.createElement("div", {
+      key: q.id,
+      className: 'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "carte-haut"
+    }, /*#__PURE__*/React.createElement("h3", null, "\xC9quipe ", q.numero), /*#__PURE__*/React.createElement(Badge, {
+      type: type
+    }, libelle), retard && /*#__PURE__*/React.createElement("span", {
+      className: "alerte-retard",
+      role: "alert"
+    }, "\u26A0 En retard de ", duree(-reste)), /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), q.entree && /*#__PURE__*/React.createElement("span", {
+      className: "horaires"
+    }, "entr\xE9e ", heureCourte(q.entree), " \xB7 sortie estim\xE9e ", heureCourte(q.heureSortieEstimee), q.sortie ? ` · sortie ${heureCourte(q.sortie)}` : ''), reste != null && !retard && /*#__PURE__*/React.createElement("span", {
+      className: "reste"
+    }, "reste ", duree(reste))), q.objectif && /*#__PURE__*/React.createElement("p", {
+      className: "objectif"
+    }, "\uD83C\uDFAF ", q.objectif), /*#__PURE__*/React.createElement("ul", {
+      className: "membres"
+    }, q.membres.map(m => {
+      const p = participant(m.participantId);
+      return /*#__PURE__*/React.createElement("li", {
+        key: m.participantId
+      }, /*#__PURE__*/React.createElement("strong", null, p ? nomComplet(p.fiche) : '?'), m.role === 'chef' && /*#__PURE__*/React.createElement(Badge, null, "chef d'\xE9quipe"), /*#__PURE__*/React.createElement("span", {
+        className: "discret-texte"
+      }, " \u2014 ", m.lignes.map(l => {
+        const b = l.blocId && (etat.blocs || []).find(x => x.id === l.blocId);
+        return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${l.melange ? ` (${l.melange})` : ''}`;
+      }).join(', ') || 'aucun matériel', m.lignes.length > 0 && !q.entree && m.lignes.some(l => !l.controle) ? ' · contrôle à faire' : ''));
+    })), q.conclusion && /*#__PURE__*/React.createElement("p", {
+      className: "discret-texte"
+    }, "Conclusion : ", q.conclusion), /*#__PURE__*/React.createElement("div", {
+      className: "boutons non-imprime"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      onClick: () => setFiche({
+        id: q.id
+      })
+    }, "Fiche 087"), !verrouille && !q.entree && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit principal",
+      onClick: () => ouvrirEntree(q)
+    }, "Entr\xE9e dans l'eau"), !verrouille && q.entree && !q.sortie && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit principal",
+      onClick: () => setSortie({
+        id: q.id,
+        heure: versChampHeure(),
+        conclusion: q.conclusion || ''
+      })
+    }, "Sortie"), !verrouille && q.entree && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      title: "Annuler la derni\xE8re \xE9tape (saisie par erreur)",
+      onClick: () => annulerEtape(q)
+    }, "\u21B6"), !verrouille && !q.entree && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      "aria-label": `Supprimer l'équipe ${q.numero}`,
+      onClick: () => supprimer(q)
+    }, "\u2715")));
+  })), fiche && /*#__PURE__*/React.createElement(FicheEquipe, {
+    key: fiche.id || 'nouvelle',
+    etat: etat,
+    equipe: ficheOuverte,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille,
+    onFermer: () => setFiche(null)
+  }), entree && qEntree && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe ${qEntree.numero} : entrée dans l'eau`,
+    onFermer: () => setEntree(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setEntree(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: entrer
+    }, "Enregistrer l'entr\xE9e"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure d'entr\xE9e"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: entree.heure,
+    onChange: e => setEntree({
+      ...entree,
+      heure: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure de sortie estim\xE9e"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: entree.sortieEstimee,
+    onChange: e => setEntree({
+      ...entree,
+      sortieEstimee: e.target.value
+    })
+  }))), avertissements(qEntree).length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "avertissements",
+    role: "note"
+  }, /*#__PURE__*/React.createElement("strong", null, "\xC0 v\xE9rifier :"), /*#__PURE__*/React.createElement("ul", null, avertissements(qEntree).map((a, i) => /*#__PURE__*/React.createElement("li", {
+    key: i
+  }, a)))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Pass\xE9 l'heure de sortie estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB.")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe ${equipes.find(q => q.id === sortie.id).numero} : sortie`,
+    onFermer: () => setSortie(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setSortie(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: sortir
+    }, "Enregistrer la sortie"))
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure de sortie"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: sortie.heure,
+    onChange: e => setSortie({
+      ...sortie,
+      heure: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Conclusion"
+  }, /*#__PURE__*/React.createElement("textarea", {
+    rows: "2",
+    value: sortie.conclusion,
+    onChange: e => setSortie({
+      ...sortie,
+      conclusion: e.target.value
+    }),
+    placeholder: "ex. : objectif atteint, S2 \xE9quip\xE9"
+  })), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "L'intervalle de surface de chaque plongeur de l'\xE9quipe d\xE9marre \xE0 cette heure.")));
+};
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
+const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['mc', '📋 Main courante plongée']];
 const Secours = ({
   id,
   onRetour,
@@ -2358,6 +2977,7 @@ const Secours = ({
   const [onglet, setOnglet] = useState('participants');
   const [infos, setInfos] = useState(null); // édition de l'en-tête
   const [sauvegardes, setSauvegardes] = useState(null);
+  const maintenant = useMaintenant(15000);
   useEffect(() => {
     api.secours(id).then(setEtat).catch(e => {
       montrer(e.message, 'erreur');
@@ -2459,7 +3079,15 @@ const Secours = ({
     onClick: cloturer
   }, "Cl\xF4turer"))), /*#__PURE__*/React.createElement("div", {
     className: "imprime-seulement entete-impression"
-  }, "SSF Plong\xE9e \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), /*#__PURE__*/React.createElement("div", {
+  }, "SSF Plong\xE9e \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), (etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee)).map(q => /*#__PURE__*/React.createElement("div", {
+    key: q.id,
+    className: "bandeau-retard non-imprime",
+    role: "alert"
+  }, "\u26A0 \xC9quipe ", q.numero, " en retard de ", duree(maintenant - new Date(q.heureSortieEstimee)), " (sortie estim\xE9e ", heureCourte(q.heureSortieEstimee), ")", onglet !== 'equipes' && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => setOnglet('equipes')
+  }, "Voir les \xE9quipes"))), /*#__PURE__*/React.createElement("div", {
     className: "onglets non-imprime",
     role: "tablist"
   }, ONGLETS.map(([k, l]) => /*#__PURE__*/React.createElement("button", {
@@ -2474,6 +3102,11 @@ const Secours = ({
     montrer: montrer,
     verrouille: verrouille
   }), onglet === 'gaz' && /*#__PURE__*/React.createElement(Gaz, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
+  }), onglet === 'equipes' && /*#__PURE__*/React.createElement(Equipes, {
     etat: etat,
     agir: agir,
     montrer: montrer,

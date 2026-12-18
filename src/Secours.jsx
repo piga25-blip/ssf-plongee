@@ -1,6 +1,7 @@
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
 const ONGLETS = [
     ['participants', '🤿 Plongeurs et porteurs'],
+    ['equipes', '🌊 Équipes'],
     ['gaz', '🧪 Bouteilles et gaz'],
     ['charges', '📦 Charges'],
     ['mc', '📋 Main courante plongée'],
@@ -11,6 +12,7 @@ const Secours = ({ id, onRetour, montrer }) => {
     const [onglet, setOnglet] = useState('participants');
     const [infos, setInfos] = useState(null);           // édition de l'en-tête
     const [sauvegardes, setSauvegardes] = useState(null);
+    const maintenant = useMaintenant(15000);
 
     useEffect(() => { api.secours(id).then(setEtat).catch(e => { montrer(e.message, 'erreur'); onRetour(); }); }, [id, montrer, onRetour]);
 
@@ -60,11 +62,18 @@ const Secours = ({ id, onRetour, montrer }) => {
                 </div>
             </div>
             <div className="imprime-seulement entete-impression">SSF Plongée — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
+            {(etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee)).map(q => (
+                <div key={q.id} className="bandeau-retard non-imprime" role="alert">
+                    ⚠ Équipe {q.numero} en retard de {duree(maintenant - new Date(q.heureSortieEstimee))} (sortie estimée {heureCourte(q.heureSortieEstimee)})
+                    {onglet !== 'equipes' && <button type="button" className="btn petit" onClick={() => setOnglet('equipes')}>Voir les équipes</button>}
+                </div>
+            ))}
             <div className="onglets non-imprime" role="tablist">
                 {ONGLETS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}>{l}</button>)}
             </div>
             {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'gaz' && <Gaz etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
+            {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'charges' && <Charges etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'mc' && <MainCourante etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
 
