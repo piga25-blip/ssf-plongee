@@ -1,0 +1,186 @@
+// ============================================
+// SERVEUR INTÉGRÉ
+// ============================================
+// Sert les écrans (dossier app/) et l'interface de données (/api/…). Au lot 1, il n'écoute que ce
+// poste (127.0.0.1) ; la consultation depuis une tablette viendra plus tard, sur le même modèle.
+//
+// GET    /api/etat                         version du programme, dossier des données
+// GET    /api/plongeurs                    fichier permanent
+// POST   /api/plongeurs                    { id?, fiche } → ajoute ou met à jour
+// DELETE /api/plongeurs/:id
+// GET    /api/secours                      liste des secours de ce poste
+// POST   /api/secours                      { nom, commune, dateDebut, gestionnaire } → nouveau secours
+// GET    /api/secours/:id                  état complet
+// POST   /api/secours/:id/action           { type, … } → état après l'action
+// POST   /api/secours/:id/sauvegarder
+// GET    /api/secours/:id/sauvegardes
+// POST   /api/secours/:id/restaurer        { nom }
+// GET    /api/secours/:id/export           fichier d'export complet (à garder ou à reprendre sur un autre poste)
+// POST   /api/secours/importer             contenu d'un fichier d'export → secours ajouté
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { creerStockage } = require('./stockage');
+const { etatInitial, appliquer, identifiantSecours, refus } = require('./actions');
+
+const FORMAT_EXPORT = 'ssf-plongee-secours';
+const TYPES = {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+    '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8',
+};
+const AUTOSAUVEGARDE_MS = 5 * 60 * 1000;
+
+const lireCorps = (req) => new Promise((ok, ko) => {
+    const morceaux = [];
+    let taille = 0;
+    req.on('data', c => {
+        taille += c.length;
+        if (taille > 50 * 1024 * 1024) { ko(refus('Fichier trop volumineux.')); req.destroy(); return; }
+        morceaux.push(c);
+    });
+    req.on('end', () => {
+        const texte = Buffer.concat(morceaux).toString('utf8');
+        if (!texte) return ok({});
+        try { ok(JSON.parse(texte)); } catch (e) { ko(refus('Données illisibles.')); }
+    });
+    req.on('error', ko);
+});
+
+const envoyerJSON = (res, code, objet, entetes = {}) => {
+    res.writeHead(code, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...entetes });
+    res.end(JSON.stringify(objet));
+};
+
+const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'), hote = '127.0.0.1', port = 0, version = '0.0.0', horloge = () => new Date().toISOString() }) => {
+    const stockage = creerStockage(racine);
+    const modifies = new Set(); // secours modifiés depuis leur dernière sauvegarde automatique
+
+    const enregistrer = (id, etat, action) => {
+        stockage.ajouterJournal(id, { le: horloge(), action });
+        stockage.ecrireSecours(id, etat);
+        modifies.add(id);
+    };
+
+    const api = async (req, res, morceaux) => {
+        const [ressource, id, sous] = morceaux;
+        const m = req.method;
+
+        if (ressource === 'etat' && m === 'GET') return envoyerJSON(res, 200, { version, donnees: racine });
+
+        if (ressource === 'plongeurs') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, stockage.lireFichier());
+            if (m === 'POST' && !id) {
+                const corps = await lireCorps(req);
+                return envoyerJSON(res, 200, stockage.enregistrerPlongeur(corps.id || null, corps.fiche));
+            }
+            if (m === 'DELETE' && id) { stockage.supprimerPlongeur(id); return envoyerJSON(res, 200, { ok: true }); }
+        }
+
+        if (ressource === 'secours') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, stockage.listerSecours());
+            if (m === 'POST' && !id) {
+                const corps = await lireCorps(req);
+                const maintenant = horloge();
+                const base = identifiantSecours(corps.dateDebut || maintenant, corps.nom);
+                const etat = etatInitial({ ...corps, id: stockage.identifiantLibre(base) }, maintenant);
+                enregistrer(etat.secours.id, etat, { type: 'creer', ...corps });
+                return envoyerJSON(res, 200, etat);
+            }
+            if (m === 'POST' && id === 'importer') {
+                const corps = await lireCorps(req);
+                if (!corps || corps.format !== FORMAT_EXPORT || !corps.etat || !corps.etat.secours) {
+                    throw refus('Ce fichier n\'est pas un export de SSF Plongée.');
+                }
+                const etat = corps.etat;
+                const idImporte = stockage.identifiantLibre(identifiantSecours(etat.secours.dateDebut, etat.secours.nom));
+                etat.secours = { ...etat.secours, id: idImporte };
+                enregistrer(idImporte, etat, { type: 'importer', depuis: corps.etat.secours.id, exporteLe: corps.exporteLe });
+                return envoyerJSON(res, 200, etat);
+            }
+            if (id && !sous && m === 'GET') return envoyerJSON(res, 200, stockage.lireSecours(id));
+            if (id && sous === 'action' && m === 'POST') {
+                const action = await lireCorps(req);
+                const avant = stockage.lireSecours(id);
+                const apres = appliquer(avant, action, horloge());
+                if (apres !== avant) enregistrer(id, apres, action);
+                return envoyerJSON(res, 200, apres);
+            }
+            if (id && sous === 'sauvegarder' && m === 'POST') {
+                stockage.lireSecours(id);
+                const nom = stockage.sauvegarder(id);
+                modifies.delete(id);
+                return envoyerJSON(res, 200, { nom });
+            }
+            if (id && sous === 'sauvegardes' && m === 'GET') return envoyerJSON(res, 200, stockage.listerSauvegardes(id));
+            if (id && sous === 'restaurer' && m === 'POST') {
+                const corps = await lireCorps(req);
+                const etat = stockage.restaurer(id, corps.nom);
+                stockage.ajouterJournal(id, { le: horloge(), action: { type: 'restaurer', nom: corps.nom } });
+                return envoyerJSON(res, 200, etat);
+            }
+            if (id && sous === 'export' && m === 'GET') {
+                const etat = stockage.lireSecours(id);
+                const nomFichier = `SSF-Plongee-${id}-${horloge().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+                return envoyerJSON(res, 200, { format: FORMAT_EXPORT, version: 1, programme: version, exporteLe: horloge(), etat },
+                    { 'Content-Disposition': `attachment; filename="${nomFichier}"` });
+            }
+        }
+        return envoyerJSON(res, 404, { erreur: 'Adresse inconnue.' });
+    };
+
+    const fichierStatique = (res, chemin) => {
+        const racineApp = path.resolve(dossierApp);
+        const cible = path.resolve(racineApp, '.' + decodeURIComponent(chemin === '/' ? '/index.html' : chemin));
+        if (!cible.startsWith(racineApp + path.sep)) return envoyerJSON(res, 403, { erreur: 'Interdit.' });
+        fs.readFile(cible, (err, contenu) => {
+            if (err) return envoyerJSON(res, 404, { erreur: 'Fichier introuvable.' });
+            res.writeHead(200, { 'Content-Type': TYPES[path.extname(cible).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+            res.end(contenu);
+        });
+    };
+
+    const serveur = http.createServer(async (req, res) => {
+        const url = new URL(req.url, 'http://local');
+        try {
+            if (url.pathname.startsWith('/api/')) {
+                await api(req, res, url.pathname.slice(5).split('/').filter(Boolean).map(decodeURIComponent));
+            } else if (req.method === 'GET') {
+                fichierStatique(res, url.pathname);
+            } else {
+                envoyerJSON(res, 405, { erreur: 'Méthode refusée.' });
+            }
+        } catch (e) {
+            if (!e.refus) console.error('[serveur]', e);
+            envoyerJSON(res, e.refus ? 400 : 500, { erreur: e.refus ? e.message : `Erreur interne : ${e.message}` });
+        }
+    });
+
+    // Sauvegarde automatique des secours modifiés
+    const minuterie = setInterval(() => {
+        for (const id of [...modifies]) {
+            try { stockage.sauvegarder(id); modifies.delete(id); } catch (e) { console.error('[autosauvegarde]', id, e.message); }
+        }
+    }, AUTOSAUVEGARDE_MS);
+    minuterie.unref();
+
+    return new Promise((ok, ko) => {
+        serveur.once('error', ko);
+        serveur.listen(port, hote, () => {
+            const adresse = serveur.address();
+            ok({
+                url: `http://${hote}:${adresse.port}/`,
+                port: adresse.port,
+                stockage,
+                fermer: () => new Promise(f => {
+                    clearInterval(minuterie);
+                    for (const id of modifies) { try { stockage.sauvegarder(id); } catch (e) { /* rien */ } }
+                    serveur.close(() => f());
+                    serveur.closeAllConnections && serveur.closeAllConnections();
+                }),
+            });
+        });
+    });
+};
+
+module.exports = { demarrerServeur, FORMAT_EXPORT };

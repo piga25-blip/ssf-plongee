@@ -1,0 +1,44 @@
+appId: fr.ssf.plongee
+productName: SSF Plongée
+copyright: Copyright © 2026 Spéléo Secours Français
+
+directories:
+  output: dist
+  buildResources: assets
+
+# Liste blanche : seuls les fichiers du programme entrent dans le paquet
+# (les écrans sont construits dans app/js/ par outils/construire.js avant chaque paquet)
+files:
+  - "main.js"
+  - "package.json"
+  - "serveur/**"
+  - "app/**"
+  - "assets/SSF.ico"
+
+win:
+  icon: assets/SSF.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SSF Plongée
+
+# Mac : même fonctionnement que l'application SSF (non signé), à régler au lot 7
+mac:
+  category: public.app-category.utilities
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  hardenedRuntime: false
+  gatekeeperAssess: false
+
+# Publication et mise à jour automatique : lot 7 (dépôt GitHub à créer avec l'accord de l'utilisateur)

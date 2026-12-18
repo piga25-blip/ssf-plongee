@@ -1,0 +1,32 @@
+// Accès au serveur intégré. Une erreur renvoyée par le serveur devient une exception avec son message.
+const appel = async (methode, adresse, corps) => {
+    let reponse;
+    try {
+        reponse = await fetch('/api/' + adresse, {
+            method: methode,
+            headers: corps !== undefined ? { 'Content-Type': 'application/json' } : {},
+            body: corps !== undefined ? JSON.stringify(corps) : undefined,
+        });
+    } catch (e) {
+        throw new Error('Le programme ne répond pas. Fermez-le et relancez-le.');
+    }
+    const donnees = await reponse.json().catch(() => ({}));
+    if (!reponse.ok) throw new Error(donnees.erreur || `Erreur ${reponse.status}`);
+    return donnees;
+};
+
+const api = {
+    etat: () => appel('GET', 'etat'),
+    plongeurs: () => appel('GET', 'plongeurs'),
+    enregistrerPlongeur: (id, fiche) => appel('POST', 'plongeurs', { id, fiche }),
+    supprimerPlongeur: (id) => appel('DELETE', 'plongeurs/' + encodeURIComponent(id)),
+    listeSecours: () => appel('GET', 'secours'),
+    creerSecours: (infos) => appel('POST', 'secours', infos),
+    secours: (id) => appel('GET', 'secours/' + encodeURIComponent(id)),
+    action: (id, action) => appel('POST', `secours/${encodeURIComponent(id)}/action`, action),
+    sauvegarder: (id) => appel('POST', `secours/${encodeURIComponent(id)}/sauvegarder`, {}),
+    sauvegardes: (id) => appel('GET', `secours/${encodeURIComponent(id)}/sauvegardes`),
+    restaurer: (id, nom) => appel('POST', `secours/${encodeURIComponent(id)}/restaurer`, { nom }),
+    importer: (contenu) => appel('POST', 'secours/importer', contenu),
+    adresseExport: (id) => `/api/secours/${encodeURIComponent(id)}/export`,
+};
