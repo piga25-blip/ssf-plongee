@@ -2386,8 +2386,8 @@ const FicheEquipe = ({
   verrouille
 }) => {
   const [q, setQ] = useState(() => ({
+    numero: '',
     objectif: '',
-    equipePC: '',
     tableDeco: false,
     heureSortieEstimee: null,
     informations: '',
@@ -2442,14 +2442,13 @@ const FicheEquipe = ({
       conclusion: q.conclusion
     } : entree ? {
       objectif: q.objectif,
-      equipePC: q.equipePC,
       tableDeco: q.tableDeco,
       informations: q.informations,
       conclusion: q.conclusion,
       heureSortieEstimee: q.heureSortieEstimee
     } : {
+      numero: q.numero,
       objectif: q.objectif,
-      equipePC: q.equipePC,
       tableDeco: q.tableDeco,
       informations: q.informations,
       conclusion: q.conclusion,
@@ -2497,17 +2496,20 @@ const FicheEquipe = ({
   }, "Cavit\xE9 : ", /*#__PURE__*/React.createElement("strong", null, etat.secours.nom), etat.secours.commune ? ` (${etat.secours.commune})` : '', " \xB7 Date : ", dateCourte(etat.secours.dateDebut), equipe && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 D\xE9but de plong\xE9e : ", /*#__PURE__*/React.createElement("strong", null, equipe.entree ? heureCourte(equipe.entree) : '—'), " \xB7 Fin : ", /*#__PURE__*/React.createElement("strong", null, equipe.sortie ? heureCourte(equipe.sortie) : '—'))), /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "\xC9quipe au PC",
-    aide: "L'\xE9quipe de l'application SSF dont font partie ces plongeurs (ex. : \xC9quipe 2)."
-  }, /*#__PURE__*/React.createElement("input", {
-    value: q.equipePC,
-    disabled: verrouille || sortie,
+    label: "N\xB0 d'\xE9quipe",
+    aide: "Le m\xEAme que l'\xE9quipe dans l'application SSF (\xC9quipe 2 \u2192 PL 2)."
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "numero-pl"
+  }, /*#__PURE__*/React.createElement("span", null, "PL"), /*#__PURE__*/React.createElement("input", {
+    inputMode: "numeric",
+    value: q.numero,
+    disabled: verrouille || entree,
     onChange: e => setQ({
       ...q,
-      equipePC: e.target.value
+      numero: e.target.value.replace(/\D/g, '')
     }),
-    placeholder: "ex. : \xC9quipe 2"
-  })), /*#__PURE__*/React.createElement(Champ, {
+    autoFocus: !equipe
+  }))), /*#__PURE__*/React.createElement(Champ, {
     label: "Objectif"
   }, /*#__PURE__*/React.createElement("input", {
     value: q.objectif,
@@ -2516,8 +2518,7 @@ const FicheEquipe = ({
       ...q,
       objectif: e.target.value
     }),
-    placeholder: "ex. : \xE9quiper le S2, relais de blocs",
-    autoFocus: !equipe
+    placeholder: "ex. : \xE9quiper le S2, relais de blocs"
   }))), /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
@@ -2834,9 +2835,9 @@ const Equipes = ({
       className: 'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')
     }, /*#__PURE__*/React.createElement("div", {
       className: "carte-haut"
-    }, /*#__PURE__*/React.createElement("h3", null, "\xC9quipe PL ", q.numero), q.equipePC && /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("h3", null, "\xC9quipe PL ", q.numero), /*#__PURE__*/React.createElement("span", {
       className: "discret-texte"
-    }, q.equipePC, " au PC"), /*#__PURE__*/React.createElement(Badge, {
+    }, "\xC9quipe ", q.numero, " au PC"), /*#__PURE__*/React.createElement(Badge, {
       type: type
     }, libelle), retard && /*#__PURE__*/React.createElement("span", {
       className: "alerte-retard",

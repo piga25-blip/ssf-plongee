@@ -22,16 +22,19 @@ const membres = (controle) => [
 ];
 
 ok('équipe préparée : plongeurs présents, blocs prêts et libres, kit hors registre', () => {
-    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P3', lignes: [] }] } }, T('09:00')), 'pas inscrit comme plongeur');
-    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P2', lignes: [{ blocId: 'B3' }] }] } }, T('09:00')), 'analyse validée');
-    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P1', lignes: [{ blocId: 'B1' }, { blocId: 'B1' }] }] } }, T('09:00')), 'deux fois');
-    e = appliquer(e, { type: 'equipe-ajouter', champs: { objectif: 'Explorer le S2', equipePC: 'Équipe 2', membres: membres(false) } }, T('09:00'));
-    assert.deepStrictEqual([e.equipes[0].id, e.equipes[0].numero, e.equipes[0].membres[1].lignes[0].kit], ['E1', 1, 'Recycleur JJ']);
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { numero: 2, membres: [{ participantId: 'P3', lignes: [] }] } }, T('09:00')), 'pas inscrit comme plongeur');
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { numero: 2, membres: [{ participantId: 'P2', lignes: [{ blocId: 'B3' }] }] } }, T('09:00')), 'analyse validée');
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { numero: 2, membres: [{ participantId: 'P1', lignes: [{ blocId: 'B1' }, { blocId: 'B1' }] }] } }, T('09:00')), 'deux fois');
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { objectif: 'x', membres: membres(false) } }, T('09:00')), 'le même que dans l\'application SSF');
+    e = appliquer(e, { type: 'equipe-ajouter', champs: { numero: '2', objectif: 'Explorer le S2', membres: membres(false) } }, T('09:00'));
+    assert.strictEqual(e.equipes[0].numero, 2);
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { numero: 2 } }, T('09:00')), 'PL 2 existe déjà');
+    assert.deepStrictEqual([e.equipes[0].id, e.equipes[0].membres[1].lignes[0].kit], ['E1', 'Recycleur JJ']);
     assert.strictEqual(equipeDuBloc(e, 'B1').id, 'E1');
-    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { membres: [{ participantId: 'P1', lignes: [] }] } }, T('09:01')), 'déjà dans l\'équipe PL 1');
-    refuse(() => appliquer(e, { type: 'charge-ajouter', champs: { description: 'x', blocIds: ['B1'] } }, T('09:01')), 'équipe PL 1');
-    refuse(() => appliquer(e, { type: 'bloc-gonfler-air', id: 'B1' }, T('09:01')), 'équipe PL 1');
-    refuse(() => appliquer(e, { type: 'participant-depart', id: 'P1' }, T('09:01')), 'équipe PL 1');
+    refuse(() => appliquer(e, { type: 'equipe-ajouter', champs: { numero: 5, membres: [{ participantId: 'P1', lignes: [] }] } }, T('09:01')), 'déjà dans l\'équipe PL 2');
+    refuse(() => appliquer(e, { type: 'charge-ajouter', champs: { description: 'x', blocIds: ['B1'] } }, T('09:01')), 'équipe PL 2');
+    refuse(() => appliquer(e, { type: 'bloc-gonfler-air', id: 'B1' }, T('09:01')), 'équipe PL 2');
+    refuse(() => appliquer(e, { type: 'participant-depart', id: 'P1' }, T('09:01')), 'équipe PL 2');
 });
 
 ok('entrée refusée sans contrôle du matériel, sans un seul chef, sans sortie estimée', () => {
@@ -47,7 +50,8 @@ ok('entrée : ligne Équipes à envoyer au PC, pression et mélange figés, comp
     e = appliquer(e, { type: 'equipe-entree', id: 'E1', heure: T('09:40'), heureSortieEstimee: T('11:10') }, T('09:41'));
     const l = e.mainCourante.lignes.at(-1);
     assert.deepStrictEqual([l.categorie, l.envoi], ['Équipes', 'a-envoyer']);
-    assert.ok(l.texte.startsWith('Équipe PL 1 (Équipe 2 au PC) : début de plongée à '), l.texte);
+    assert.ok(l.texte.startsWith('Équipe PL 2 : début de plongée à '), l.texte);
+    refuse(() => appliquer(e, { type: 'equipe-modifier', id: 'E1', champs: { numero: 3 } }, T('09:42')), 'numéro ne change plus');
     assert.ok(l.texte.includes('Explorer le S2 — Luc MARTIN (chef), Christophe VICTOR'));
     assert.deepStrictEqual([e.equipes[0].membres[0].lignes[0].pression, e.equipes[0].membres[0].lignes[0].melange], ['230', 'Air']);
     refuse(() => appliquer(e, { type: 'equipe-modifier', id: 'E1', champs: { membres: membres(true) } }, T('09:50')), 'composition');

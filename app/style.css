@@ -127,6 +127,8 @@ legend small { font-weight: 400; color: var(--gris); }
 .carte-equipe .membres { margin: 6px 0; padding-left: 18px; }
 .carte-equipe .membres li { margin: 3px 0; }
 .carte-equipe .boutons { display: flex; gap: 6px; margin-top: 6px; }
+.numero-pl { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--bleu); }
+.numero-pl input { width: 70px; font-weight: 700; }
 .entete-fiche { margin: 0 0 10px; }
 .membre-equipe .boutons-membre { display: flex; gap: 6px; margin: 2px 0 8px; }
 .lignes-087 { margin-bottom: 8px; }

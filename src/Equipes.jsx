@@ -8,7 +8,7 @@ const etatEquipe = (q) => (q.sortie ? ['Plongée finie', 'ok'] : q.entree ? ['En
 // ---------------------------------------------------------------- fiche SSF 087 (édition)
 const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
     const [q, setQ] = useState(() => ({
-        objectif: '', equipePC: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [],
+        numero: '', objectif: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [],
         ...(equipe || {}),
     }));
     const entree = !!(equipe && equipe.entree);
@@ -33,8 +33,8 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
 
     const enregistrer = () => {
         const champs = sortie ? { informations: q.informations, conclusion: q.conclusion }
-            : entree ? { objectif: q.objectif, equipePC: q.equipePC, tableDeco: q.tableDeco, informations: q.informations, conclusion: q.conclusion, heureSortieEstimee: q.heureSortieEstimee }
-                : { objectif: q.objectif, equipePC: q.equipePC, tableDeco: q.tableDeco, informations: q.informations, conclusion: q.conclusion, heureSortieEstimee: q.heureSortieEstimee, membres: q.membres };
+            : entree ? { objectif: q.objectif, tableDeco: q.tableDeco, informations: q.informations, conclusion: q.conclusion, heureSortieEstimee: q.heureSortieEstimee }
+                : { numero: q.numero, objectif: q.objectif, tableDeco: q.tableDeco, informations: q.informations, conclusion: q.conclusion, heureSortieEstimee: q.heureSortieEstimee, membres: q.membres };
         agir(equipe ? { type: 'equipe-modifier', id: equipe.id, champs } : { type: 'equipe-ajouter', champs })
             .then(() => { montrer(equipe ? 'Équipe enregistrée' : 'Équipe préparée'); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
     };
@@ -51,8 +51,8 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille }) => {
             <p className="entete-fiche">Cavité : <strong>{etat.secours.nom}</strong>{etat.secours.commune ? ` (${etat.secours.commune})` : ''} · Date : {dateCourte(etat.secours.dateDebut)}
                 {equipe && <> · Début de plongée : <strong>{equipe.entree ? heureCourte(equipe.entree) : '—'}</strong> · Fin : <strong>{equipe.sortie ? heureCourte(equipe.sortie) : '—'}</strong></>}</p>
             <div className="ligne-champs">
-                <Champ label="Équipe au PC" aide="L'équipe de l'application SSF dont font partie ces plongeurs (ex. : Équipe 2)."><input value={q.equipePC} disabled={verrouille || sortie} onChange={e => setQ({ ...q, equipePC: e.target.value })} placeholder="ex. : Équipe 2" /></Champ>
-                <Champ label="Objectif"><input value={q.objectif} disabled={verrouille || sortie} onChange={e => setQ({ ...q, objectif: e.target.value })} placeholder="ex. : équiper le S2, relais de blocs" autoFocus={!equipe} /></Champ>
+                <Champ label="N° d'équipe" aide="Le même que l'équipe dans l'application SSF (Équipe 2 → PL 2)."><span className="numero-pl"><span>PL</span><input inputMode="numeric" value={q.numero} disabled={verrouille || entree} onChange={e => setQ({ ...q, numero: e.target.value.replace(/\D/g, '') })} autoFocus={!equipe} /></span></Champ>
+                <Champ label="Objectif"><input value={q.objectif} disabled={verrouille || sortie} onChange={e => setQ({ ...q, objectif: e.target.value })} placeholder="ex. : équiper le S2, relais de blocs" /></Champ>
             </div>
             <div className="ligne-champs">
                 <Champ label="Fin de plongée estimée" aide="Peut aussi être donnée au début de la plongée."><input type="datetime-local" value={versChampHeure(q.heureSortieEstimee) && q.heureSortieEstimee ? versChampHeure(q.heureSortieEstimee) : ''} disabled={verrouille || sortie} onChange={e => setQ({ ...q, heureSortieEstimee: depuisChampHeure(e.target.value) })} /></Champ>
@@ -197,7 +197,7 @@ const Equipes = ({ etat, agir, montrer, verrouille }) => {
                         return (
                             <div key={q.id} className={'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')}>
                                 <div className="carte-haut">
-                                    <h3>Équipe PL {q.numero}</h3>{q.equipePC && <span className="discret-texte">{q.equipePC} au PC</span>}
+                                    <h3>Équipe PL {q.numero}</h3><span className="discret-texte">Équipe {q.numero} au PC</span>
                                     <Badge type={type}>{libelle}</Badge>
                                     {retard && <span className="alerte-retard" role="alert">⚠ En retard de {duree(-reste)}</span>}
                                     <span className="espace" />

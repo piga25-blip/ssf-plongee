@@ -13,7 +13,7 @@
 //                 etat : 'a-analyser' | 'en-fabrication' | 'pret' | 'retire' ; seul un bloc « pret » est utilisable
 //   charges       [{ id, numero, description, destination, action, blocIds, entree, objectif, sortie, creeLe }]  (fiche SSF 086)
 //                 étapes dans l'ordre : préparée → entrée → sur objectif → sortie ; un bloc ne peut être que dans une charge non sortie
-//   equipes       [{ id, numero (affiché « PL n »), equipePC, objectif, tableDeco, heureSortieEstimee, entree, sortie, informations, conclusion, creeLe,
+//   equipes       [{ id, numero (= n° de l'équipe dans l'application SSF, affiché « PL n »), objectif, tableDeco, heureSortieEstimee, entree, sortie, informations, conclusion, creeLe,
 //                    membres: [{ participantId, role: 'chef'|'equipier', lignes: [{ blocId, kit, pression, melange, equipement, autonomie, tempsEstime, controle, remarque }] }] }]
 //                 (fiche SSF 087) ; préparée → entrée → sortie ; à la sortie, l'intervalle de surface des plongeurs démarre
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
@@ -247,7 +247,16 @@ const minutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); re
 
 const champsEquipe = (etat, c, avant) => {
     const q = { ...avant };
-    ['objectif', 'informations', 'conclusion', 'equipePC'].forEach(k => { if (k in c) q[k] = texteNet(c[k]); });
+    ['objectif', 'informations', 'conclusion'].forEach(k => { if (k in c) q[k] = texteNet(c[k]); });
+    // N° d'équipe : le même que l'équipe du PC (application SSF), précédé de « PL » ; une seule équipe PL n en cours à la fois
+    if ('numero' in c) {
+        if (avant.entree && String(c.numero) !== String(avant.numero)) throw refus(`L'équipe PL ${avant.numero} est en plongée : son numéro ne change plus.`);
+        const n = Number(String(c.numero ?? '').trim());
+        if (!Number.isInteger(n) || n < 1) throw refus('Indiquez le n° de l\'équipe : le même que dans l\'application SSF.');
+        const autre = (etat.equipes || []).find(x => x.id !== avant.id && !x.sortie && x.numero === n);
+        if (autre) throw refus(`L'équipe PL ${n} existe déjà et n'a pas fini sa plongée.`);
+        q.numero = n;
+    }
     if ('tableDeco' in c) q.tableDeco = !!c.tableDeco;
     if ('heureSortieEstimee' in c) q.heureSortieEstimee = c.heureSortieEstimee ? heureValide(c.heureSortieEstimee) : null;
     if ('membres' in c) {
@@ -294,8 +303,6 @@ const texteLigne = (etat, l) => {
     }
     return l.kit || l.equipement;
 };
-// Équipe du PC dont fait partie l'équipe plongée (ex. « Équipe 2 ») : les équipes plongée sont nommées PL 1, PL 2…
-const auPC = (q) => (q.equipePC ? ` (${q.equipePC} au PC)` : '');
 const resumeEquipe = (etat, q) => q.membres.map(m => {
     const p = etat.participants.find(x => x.id === m.participantId);
     return `${p ? nomComplet(p.fiche) : '?'}${m.role === 'chef' ? ' (chef)' : ''}`;
@@ -690,8 +697,8 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         // ------------------------------------------------------------ équipes
         case 'equipe-ajouter': {
-            const q0 = champsEquipe(etat, { membres: [], ...(action.champs || {}) }, { objectif: '', equipePC: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [] });
-            const q = { ...q0, id: `E${etat.prochainEquipe}`, numero: etat.prochainEquipe, entree: null, sortie: null, creeLe: maintenant };
+            const q0 = champsEquipe(etat, { membres: [], numero: '', ...(action.champs || {}) }, { objectif: '', tableDeco: false, heureSortieEstimee: null, informations: '', conclusion: '', membres: [] });
+            const q = { ...q0, id: `E${etat.prochainEquipe}`, entree: null, sortie: null, creeLe: maintenant };
             return { ...etat, equipes: [...etat.equipes, q], prochainEquipe: etat.prochainEquipe + 1 };
         }
 
@@ -730,7 +737,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             }) }));
             const entree = { ...q, membres, entree: heure, heureSortieEstimee: sortieEstimee };
             return ecrireMC(remplacerEquipe(etat, entree), heure, 'Équipes',
-                `Équipe PL ${q.numero}${auPC(q)} : début de plongée à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}`);
+                `Équipe PL ${q.numero} : début de plongée à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}`);
         }
 
         case 'equipe-sortie': {
@@ -747,7 +754,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             });
             const conclusion = texteNet(action.conclusion);
             return ecrireMC(suivant, heure, 'Équipes',
-                `Équipe PL ${q.numero}${auPC(q)} : fin de plongée à ${heureLisible(heure)} — ${resumeEquipe(etat, q)}${conclusion ? ` : ${conclusion}` : ''}`);
+                `Équipe PL ${q.numero} : fin de plongée à ${heureLisible(heure)} — ${resumeEquipe(etat, q)}${conclusion ? ` : ${conclusion}` : ''}`);
         }
 
         case 'equipe-annuler-etape': {
