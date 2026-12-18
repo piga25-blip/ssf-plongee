@@ -16,7 +16,7 @@ const FichierPlongeurs = ({ onRetour, montrer }) => {
         } catch (e) { montrer(e.message, 'erreur'); }
     };
     const supprimer = async () => {
-        if (!window.confirm(`Supprimer ${nomComplet(edition.fiche)} du fichier des plongeurs ?\nLes secours où il a participé gardent sa fiche.`)) return;
+        if (!(await confirmer(`Supprimer ${nomComplet(edition.fiche)} du fichier des plongeurs ?\nLes secours où il a participé gardent sa fiche.`, { bouton: 'Supprimer', danger: true }))) return;
         try { await api.supprimerPlongeur(edition.id); setEdition(null); charger(); } catch (e) { montrer(e.message, 'erreur'); }
     };
 

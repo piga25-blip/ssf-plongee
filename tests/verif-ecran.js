@@ -23,7 +23,9 @@ const SORTIE = path.join(__dirname, 'sortie');
     const erreurs = [];
     page.on('pageerror', e => erreurs.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !m.text().includes('status of 400')) erreurs.push(m.text()); }); // 400 = refus attendu, affiché à l'utilisateur
-    page.on('dialog', d => d.accept());
+    // Aucune boîte du système : sous Windows elles privent ensuite les cases de saisie du clavier
+    page.on('dialog', d => { erreurs.push('boîte du système : ' + d.message()); d.dismiss(); });
+    const repondre = (bouton) => page.getByRole('alertdialog').getByRole('button', { name: bouton, exact: true }).click();
     const photo = (nom) => page.screenshot({ path: path.join(SORTIE, nom + '.png') });
     const fenetre = () => page.locator('.fenetre');
 
@@ -131,9 +133,14 @@ const SORTIE = path.join(__dirname, 'sortie');
             await l2.getByText('Prêt').waitFor();
             assert.ok((await l2.innerText()).includes('testé O2 20.9 %'));
             await page.locator('table.blocs tr', { hasText: 'L3' }).getByRole('button', { name: 'Supprimer le bloc L3' }).click();
+            await repondre('Supprimer');
             await page.locator('table.blocs tr', { hasText: 'L3' }).waitFor({ state: 'detached' });
+            // après une question, la saisie au clavier doit marcher (défaut signalé le 18/12/2026)
             await page.locator('table.blocs tr', { hasText: 'L2' }).getByRole('button', { name: 'Air' }).click();
-            await fenetre().getByLabel('Pression après gonflage (b)').fill('220');
+            await fenetre().getByLabel('Pression après gonflage (b)').click();
+            await page.keyboard.press('Control+A');
+            await page.keyboard.type('220');
+            assert.strictEqual(await fenetre().getByLabel('Pression après gonflage (b)').inputValue(), '220');
             await fenetre().getByRole('button', { name: 'Enregistrer : bloc prêt' }).click();
             await page.locator('table.blocs tr', { hasText: '220 b' }).waitFor();
             // bloc d'un autre propriétaire
@@ -191,6 +198,7 @@ const SORTIE = path.join(__dirname, 'sortie');
 
         await ok('clôture puis réouverture', async () => {
             await page.getByRole('button', { name: 'Clôturer' }).click();
+            await repondre('Clôturer');
             await page.getByText(/🔒 Clôturé le/).waitFor();
             assert.strictEqual(await page.getByPlaceholder('Ce qui se passe…').count(), 0);
             await page.getByRole('button', { name: 'Rouvrir' }).click();

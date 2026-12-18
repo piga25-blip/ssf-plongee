@@ -27,11 +27,11 @@ const Secours = ({ id, onRetour, montrer }) => {
     const sauvegarder = () => api.sauvegarder(id).then(() => montrer('Sauvegarde faite')).catch(e => montrer(e.message, 'erreur'));
     const ouvrirSauvegardes = () => api.sauvegardes(id).then(setSauvegardes).catch(e => montrer(e.message, 'erreur'));
     const restaurer = async (nom) => {
-        if (!window.confirm('Remettre le secours dans l\'état de cette sauvegarde ?\nL\'état actuel est d\'abord sauvegardé.')) return;
+        if (!(await confirmer('Remettre le secours dans l\'état de cette sauvegarde ?\nL\'état actuel est d\'abord sauvegardé.', { bouton: 'Remettre en place' }))) return;
         try { setEtat(await api.restaurer(id, nom)); setSauvegardes(null); montrer('Sauvegarde remise en place'); } catch (e) { montrer(e.message, 'erreur'); }
     };
-    const cloturer = () => {
-        if (!window.confirm('Clôturer le poste plongée ? Plus aucune saisie ne sera possible, sauf après « Rouvrir ».')) return;
+    const cloturer = async () => {
+        if (!(await confirmer('Clôturer le poste plongée ?\nPlus aucune saisie ne sera possible, sauf après « Rouvrir ».', { bouton: 'Clôturer', danger: true }))) return;
         agir({ type: 'cloturer' }).then(() => api.sauvegarder(id)).catch(e => montrer(e.message, 'erreur'));
     };
     const enregistrerInfos = () => agir({ type: 'secours-modifier', champs: infos }).then(() => setInfos(null)).catch(e => montrer(e.message, 'erreur'));

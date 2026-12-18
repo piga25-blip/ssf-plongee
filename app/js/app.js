@@ -244,6 +244,99 @@ const Badge = ({
   className: 'badge ' + (type || ''),
   title: titre
 }, children);
+
+// ---------------------------------------------------------------- questions à l'utilisateur
+// Remplacent window.confirm et window.prompt : sous Windows, après une boîte du système, Electron
+// ne rend plus le clavier aux cases de saisie (et prompt n'existe pas dans Electron).
+// confirmer(texte, { bouton, danger }) → Promise<booléen> ; demanderTexte(question, { label, bouton }) → Promise<texte | null>
+let ouvrirDialogue = null;
+const confirmer = (texte, options = {}) => new Promise(resolve => ouvrirDialogue({
+  type: 'confirmer',
+  texte,
+  ...options,
+  resolve
+}));
+const demanderTexte = (texte, options = {}) => new Promise(resolve => ouvrirDialogue({
+  type: 'texte',
+  texte,
+  ...options,
+  resolve
+}));
+const Dialogues = () => {
+  const [d, setD] = useState(null);
+  const [valeur, setValeur] = useState('');
+  useEffect(() => {
+    ouvrirDialogue = x => {
+      setValeur('');
+      setD(x);
+    };
+    return () => {
+      ouvrirDialogue = null;
+    };
+  }, []);
+  const finir = useCallback(reponse => {
+    d.resolve(reponse);
+    setD(null);
+  }, [d]);
+  useEffect(() => {
+    if (!d) return undefined;
+    // Échap ferme seulement cette question, pas la fenêtre ouverte dessous
+    const touche = e => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        finir(d.type === 'texte' ? null : false);
+      }
+    };
+    window.addEventListener('keydown', touche, true);
+    return () => window.removeEventListener('keydown', touche, true);
+  }, [d, finir]);
+  if (!d) return null;
+  const annuler = () => finir(d.type === 'texte' ? null : false);
+  const ok = () => {
+    if (d.type === 'texte') {
+      if (valeur.trim()) finir(valeur.trim());
+    } else finir(true);
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "voile dialogue",
+    onMouseDown: e => {
+      if (e.target === e.currentTarget) annuler();
+    }
+  }, /*#__PURE__*/React.createElement("form", {
+    className: "fenetre",
+    role: "alertdialog",
+    "aria-modal": "true",
+    "aria-label": d.titre || 'Question',
+    onSubmit: e => {
+      e.preventDefault();
+      ok();
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "fenetre-corps"
+  }, d.texte.split('\n').map((l, i) => /*#__PURE__*/React.createElement("p", {
+    key: i,
+    className: i ? 'aide' : 'question'
+  }, l)), d.type === 'texte' && /*#__PURE__*/React.createElement(Champ, {
+    label: d.label || 'Motif'
+  }, /*#__PURE__*/React.createElement("input", {
+    value: valeur,
+    onChange: e => setValeur(e.target.value),
+    autoFocus: true
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "fenetre-pied"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: annuler,
+    autoFocus: d.type !== 'texte'
+  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    className: 'btn ' + (d.danger ? 'danger-plein' : 'principal'),
+    disabled: d.type === 'texte' && !valeur.trim()
+  }, d.bouton || 'OK'))));
+};
 // ---- FichePlongeur.jsx
 // Fiche d'un plongeur ou d'un porteur : identité, renseignements plongée, matériel personnel.
 // Sert au fichier permanent et aux participants d'un secours.
@@ -386,7 +479,10 @@ const FichierPlongeurs = ({
     }
   };
   const supprimer = async () => {
-    if (!window.confirm(`Supprimer ${nomComplet(edition.fiche)} du fichier des plongeurs ?\nLes secours où il a participé gardent sa fiche.`)) return;
+    if (!(await confirmer(`Supprimer ${nomComplet(edition.fiche)} du fichier des plongeurs ?\nLes secours où il a participé gardent sa fiche.`, {
+      bouton: 'Supprimer',
+      danger: true
+    }))) return;
     try {
       await api.supprimerPlongeur(edition.id);
       setEdition(null);
@@ -555,8 +651,8 @@ const Participants = ({
       montrer(e.message, 'erreur');
     }
   };
-  const confirmer = (texte, action) => {
-    if (window.confirm(texte)) agir(action).catch(e => montrer(e.message, 'erreur'));
+  const confirmerPuis = async (texte, action, options) => {
+    if (await confirmer(texte, options)) agir(action).catch(e => montrer(e.message, 'erreur'));
   };
   const ligne = p => {
     const c = etatCertificat(p.fiche.certificatMedical, maintenant);
@@ -610,9 +706,11 @@ const Participants = ({
     }, "Sortie de l'eau"), !p.depart ? /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
-      onClick: () => confirmer(`Enregistrer le départ de ${nomComplet(p.fiche)} du secours ?`, {
+      onClick: () => confirmerPuis(`Enregistrer le départ de ${nomComplet(p.fiche)} du secours ?`, {
         type: 'participant-depart',
         id: p.id
+      }, {
+        bouton: 'Départ'
       })
     }, "D\xE9part") : /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -625,9 +723,12 @@ const Participants = ({
       type: "button",
       className: "btn petit discret",
       title: "Inscrit par erreur",
-      onClick: () => confirmer(`Retirer ${nomComplet(p.fiche)} de la liste ? (seulement s'il a été inscrit par erreur)`, {
+      onClick: () => confirmerPuis(`Retirer ${nomComplet(p.fiche)} de la liste ?\nSeulement s'il a été inscrit par erreur.`, {
         type: 'participant-retirer',
         id: p.id
+      }, {
+        bouton: 'Retirer',
+        danger: true
       })
     }, "\u2715"))));
   };
@@ -1224,8 +1325,12 @@ const Fiche090 = ({
     montrer(`Bloc ${bloc.numero} prêt`);
     onFermer();
   }).catch(e => montrer(e.message, 'erreur'));
-  const abandonner = () => {
-    const motif = window.prompt('Pourquoi la fabrication est-elle abandonnée ?');
+  const abandonner = async () => {
+    const motif = await demanderTexte(`Abandonner la fabrication dans le bloc ${bloc.numero} ?\nLe bloc redeviendra « à analyser ».`, {
+      label: 'Pourquoi ?',
+      bouton: 'Abandonner',
+      danger: true
+    });
     if (motif == null) return;
     agir({
       type: 'fabrication-abandonner',
@@ -1535,8 +1640,11 @@ const Gaz = ({
       blocId: b.id
     }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
   };
-  const supprimer = b => {
-    if (!window.confirm(`Supprimer le bloc ${b.numero} du registre ?\n(seulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service »)`)) return;
+  const supprimer = async b => {
+    if (!(await confirmer(`Supprimer le bloc ${b.numero} du registre ?\nSeulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service ».`, {
+      bouton: 'Supprimer',
+      danger: true
+    }))) return;
     agir({
       type: 'bloc-supprimer',
       id: b.id
@@ -1550,8 +1658,12 @@ const Gaz = ({
     montrer('Bloc gonflé à l\'air : prêt');
     setGonflage(null);
   }).catch(e => montrer(e.message, 'erreur'));
-  const retirer = b => {
-    const motif = window.prompt(`Pourquoi mettre le bloc ${b.numero} hors service ? (fuite, épreuve dépassée…)`);
+  const retirer = async b => {
+    const motif = await demanderTexte(`Mettre le bloc ${b.numero} hors service ?\nIl ne pourra plus servir ; c'est noté en Incident dans la main courante.`, {
+      label: 'Pourquoi ? (fuite, épreuve dépassée…)',
+      bouton: 'Mettre hors service',
+      danger: true
+    });
     if (motif == null) return;
     agir({
       type: 'bloc-retirer',
@@ -1922,7 +2034,9 @@ const Secours = ({
   const sauvegarder = () => api.sauvegarder(id).then(() => montrer('Sauvegarde faite')).catch(e => montrer(e.message, 'erreur'));
   const ouvrirSauvegardes = () => api.sauvegardes(id).then(setSauvegardes).catch(e => montrer(e.message, 'erreur'));
   const restaurer = async nom => {
-    if (!window.confirm('Remettre le secours dans l\'état de cette sauvegarde ?\nL\'état actuel est d\'abord sauvegardé.')) return;
+    if (!(await confirmer('Remettre le secours dans l\'état de cette sauvegarde ?\nL\'état actuel est d\'abord sauvegardé.', {
+      bouton: 'Remettre en place'
+    }))) return;
     try {
       setEtat(await api.restaurer(id, nom));
       setSauvegardes(null);
@@ -1931,8 +2045,11 @@ const Secours = ({
       montrer(e.message, 'erreur');
     }
   };
-  const cloturer = () => {
-    if (!window.confirm('Clôturer le poste plongée ? Plus aucune saisie ne sera possible, sauf après « Rouvrir ».')) return;
+  const cloturer = async () => {
+    if (!(await confirmer('Clôturer le poste plongée ?\nPlus aucune saisie ne sera possible, sauf après « Rouvrir ».', {
+      bouton: 'Clôturer',
+      danger: true
+    }))) return;
     agir({
       type: 'cloturer'
     }).then(() => api.sauvegarder(id)).catch(e => montrer(e.message, 'erreur'));
@@ -2256,6 +2373,6 @@ const App = () => {
     id: vue.id,
     montrer: montrer,
     onRetour: accueil
-  }), message);
+  }), /*#__PURE__*/React.createElement(Dialogues, null), message);
 };
 ReactDOM.render( /*#__PURE__*/React.createElement(App, null), document.getElementById('racine'));

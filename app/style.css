@@ -92,6 +92,10 @@ legend small { font-weight: 400; color: var(--gris); }
 
 .message { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 10px; z-index: 20; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); max-width: 90vw; }
 .message.erreur { background: var(--rouge); }
+.voile.dialogue { z-index: 15; align-items: center; }
+.dialogue .fenetre { max-width: 460px; }
+.dialogue .question { font-weight: 600; margin: 0 0 6px; }
+.btn.danger-plein { background: var(--rouge); color: #fff; border-color: var(--rouge); }
 
 .demi { flex: 1; min-width: 300px; }
 .calcul { background: var(--eau-clair); border: 1px solid #a5e3ee; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }

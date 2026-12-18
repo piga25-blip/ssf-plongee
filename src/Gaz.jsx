@@ -100,8 +100,8 @@ const Fiche090 = ({ fabrication, bloc, agir, montrer, onFermer, lectureSeule }) 
     };
     const enregistrer = () => agir({ type: 'fabrication-modifier', id: f.id, champs: changes() }).then(() => { montrer('Fiche enregistrée'); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
     const valider = () => agir({ type: 'fabrication-valider', id: f.id, champs: changes() }).then(() => { montrer(`Bloc ${bloc.numero} prêt`); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
-    const abandonner = () => {
-        const motif = window.prompt('Pourquoi la fabrication est-elle abandonnée ?');
+    const abandonner = async () => {
+        const motif = await demanderTexte(`Abandonner la fabrication dans le bloc ${bloc.numero} ?\nLe bloc redeviendra « à analyser ».`, { label: 'Pourquoi ?', bouton: 'Abandonner', danger: true });
         if (motif == null) return;
         agir({ type: 'fabrication-abandonner', id: f.id, motif }).then(() => { montrer('Fabrication abandonnée'); onFermer(); }).catch(e => montrer(e.message, 'erreur'));
     };
@@ -238,14 +238,14 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
         if (enCours) { setFiche(enCours.id); return; }
         agir({ type: 'fabrication-creer', blocId: b.id }).then(e => setFiche(e.fabrications.at(-1).id)).catch(e => montrer(e.message, 'erreur'));
     };
-    const supprimer = (b) => {
-        if (!window.confirm(`Supprimer le bloc ${b.numero} du registre ?\n(seulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service »)`)) return;
+    const supprimer = async (b) => {
+        if (!(await confirmer(`Supprimer le bloc ${b.numero} du registre ?\nSeulement s'il a été saisi par erreur ; pour un bloc défectueux, utilisez « Hors service ».`, { bouton: 'Supprimer', danger: true }))) return;
         agir({ type: 'bloc-supprimer', id: b.id }).then(() => montrer(`Bloc ${b.numero} supprimé`)).catch(e => montrer(e.message, 'erreur'));
     };
     const gonfler = () => agir({ type: 'bloc-gonfler-air', id: gonflage.id, pression: gonflage.pression })
         .then(() => { montrer('Bloc gonflé à l\'air : prêt'); setGonflage(null); }).catch(e => montrer(e.message, 'erreur'));
-    const retirer = (b) => {
-        const motif = window.prompt(`Pourquoi mettre le bloc ${b.numero} hors service ? (fuite, épreuve dépassée…)`);
+    const retirer = async (b) => {
+        const motif = await demanderTexte(`Mettre le bloc ${b.numero} hors service ?\nIl ne pourra plus servir ; c'est noté en Incident dans la main courante.`, { label: 'Pourquoi ? (fuite, épreuve dépassée…)', bouton: 'Mettre hors service', danger: true });
         if (motif == null) return;
         agir({ type: 'bloc-retirer', id: b.id, motif }).catch(e => montrer(e.message, 'erreur'));
     };

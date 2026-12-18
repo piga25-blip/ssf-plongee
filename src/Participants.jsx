@@ -44,7 +44,7 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
         } catch (e) { montrer(e.message, 'erreur'); }
     };
 
-    const confirmer = (texte, action) => { if (window.confirm(texte)) agir(action).catch(e => montrer(e.message, 'erreur')); };
+    const confirmerPuis = async (texte, action, options) => { if (await confirmer(texte, options)) agir(action).catch(e => montrer(e.message, 'erreur')); };
 
     const ligne = (p) => {
         const c = etatCertificat(p.fiche.certificatMedical, maintenant);
@@ -65,9 +65,9 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
                         {!p.depart && <button type="button" className="btn petit" title="Ajouter les blocs de cette personne" onClick={() => setBlocsDe(p.id)}>Blocs{nbBlocs(p.id) ? ` (${nbBlocs(p.id)})` : ''}</button>}
                         {!p.depart && p.role === 'plongeur' && <button type="button" className="btn petit" onClick={() => setSortie({ id: p.id, nom: nomComplet(p.fiche), heure: versChampHeure() })}>Sortie de l'eau</button>}
                         {!p.depart
-                            ? <button type="button" className="btn petit" onClick={() => confirmer(`Enregistrer le départ de ${nomComplet(p.fiche)} du secours ?`, { type: 'participant-depart', id: p.id })}>Départ</button>
+                            ? <button type="button" className="btn petit" onClick={() => confirmerPuis(`Enregistrer le départ de ${nomComplet(p.fiche)} du secours ?`, { type: 'participant-depart', id: p.id }, { bouton: 'Départ' })}>Départ</button>
                             : <button type="button" className="btn petit" onClick={() => agir({ type: 'participant-retour', id: p.id }).catch(e => montrer(e.message, 'erreur'))}>Revenu</button>}
-                        <button type="button" className="btn petit discret" title="Inscrit par erreur" onClick={() => confirmer(`Retirer ${nomComplet(p.fiche)} de la liste ? (seulement s'il a été inscrit par erreur)`, { type: 'participant-retirer', id: p.id })}>✕</button>
+                        <button type="button" className="btn petit discret" title="Inscrit par erreur" onClick={() => confirmerPuis(`Retirer ${nomComplet(p.fiche)} de la liste ?\nSeulement s'il a été inscrit par erreur.`, { type: 'participant-retirer', id: p.id }, { bouton: 'Retirer', danger: true })}>✕</button>
                     </>}
                 </td>
             </tr>
