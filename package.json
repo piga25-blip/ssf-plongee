@@ -12,6 +12,7 @@
     "build:dir": "node outils/construire.js && set NODE_TLS_REJECT_UNAUTHORIZED=0 && electron-builder build --win --dir"
   },
   "devDependencies": {
+    "docx": "^9.18.0",
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8",
     "playwright-core": "^1.63.0"

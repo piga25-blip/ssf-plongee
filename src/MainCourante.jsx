@@ -34,7 +34,7 @@ const MainCourante = ({ etat, agir, montrer, verrouille }) => {
                         : <button type="button" className="btn discret" onClick={() => setSaisie({ ...saisie, autreHeure: true, heure: versChampHeure() })} title="Noter un événement passé">🕑 Autre heure</button>}
                     <button type="submit" className="btn principal" disabled={!saisie.texte.trim()}>Enregistrer</button>
                     <div className="aide pleine">{POUR_LE_PC.includes(saisie.categorie)
-                        ? `Ligne « ${saisie.categorie} » : elle sera transmise au PC (liaison prévue au lot 5).`
+                        ? `Ligne « ${saisie.categorie} » : elle est transmise au PC quand la liaison est active.`
                         : `Ligne « ${saisie.categorie} » : elle reste sur ce poste.`}</div>
                 </form>
             )}

@@ -18,7 +18,7 @@ fichier permanent des plongeurs gardé d'un secours à l'autre.
 | 4 | Équipes (SSF 087) : composition, chef d'équipe, bouteilles et kits, contrôle du matériel, entrée, sortie estimée et alerte de retard, sortie (intervalle de surface) | fait |
 | 5 | Liaison avec le PC (lignes Plongée, équipes du PC) | fait |
 | 6 | Matériel commun (SSF 088), caissons (SSF 079) | fait |
-| 7 | Essais avec l'Application SSF, installateur, mise à jour, notice, films | à faire |
+| 7 | Essais avec l'Application SSF, installateur, mise à jour (1.0.0 publiée), notice | fait (films à faire) |
 
 ## Organisation
 
@@ -36,7 +36,14 @@ Aucun calcul de décompression.
 
 - `npm start` : lancer le programme.
 - `npm test` : essais (règles, stockage, serveur, puis le vrai programme piloté à l'écran ; captures dans `tests/sortie/`).
-- `npm run build` : installateur Windows (publication et mise à jour automatique : lot 7).
+- `npm run build` : installateur Windows (`dist/SSF-Plongee-Setup-<version>.exe`).
+- `node outils/notice.js` : notice Word (`docs/Notice_SSF_Plongee_<version>.docx`) avec les captures de `tests/sortie/` (lancer `npm test` avant) ; PDF et sommaire par Word.
+
+## Publier une version
+
+1. Numéro dans `package.json` (1.0.1 correctif, 1.1.0 nouveautés), `npm test`, commit et push.
+2. PowerShell : `$env:NODE_TLS_REJECT_UNAUTHORIZED="0"; npm run build`.
+3. `gh release create v<version> dist/SSF-Plongee-Setup-<version>.exe dist/SSF-Plongee-Setup-<version>.exe.blockmap dist/latest.yml --repo piga25-blip/ssf-plongee` (dépôt public, sans licence). Les postes installés se mettent à jour au démarrage suivant (bandeau « Installer et redémarrer »).
 
 ## Liaison avec le PC (lot 5)
 

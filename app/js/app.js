@@ -1178,7 +1178,7 @@ const MainCourante = ({
     disabled: !saisie.texte.trim()
   }, "Enregistrer"), /*#__PURE__*/React.createElement("div", {
     className: "aide pleine"
-  }, POUR_LE_PC.includes(saisie.categorie) ? `Ligne « ${saisie.categorie} » : elle sera transmise au PC (liaison prévue au lot 5).` : `Ligne « ${saisie.categorie} » : elle reste sur ce poste.`)), /*#__PURE__*/React.createElement("div", {
+  }, POUR_LE_PC.includes(saisie.categorie) ? `Ligne « ${saisie.categorie} » : elle est transmise au PC quand la liaison est active.` : `Ligne « ${saisie.categorie} » : elle reste sur ce poste.`)), /*#__PURE__*/React.createElement("div", {
     className: "barre-outils"
   }, /*#__PURE__*/React.createElement("div", null, lignes.length, " lignes", enAttente > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement(Badge, {
     type: "attente"
