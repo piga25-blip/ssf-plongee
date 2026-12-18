@@ -103,6 +103,22 @@ ok('abandon : bloc à analyser, ligne Incident', () => {
     assert.strictEqual(e.mainCourante.lignes.at(-1).categorie, 'Incident');
 });
 
+ok('plusieurs blocs d\'un plongeur en une fois, tout ou rien', () => {
+    e = appliquer(e, { type: 'participant-ajouter', role: 'plongeur', fiche: { nom: 'Martin', prenom: 'Luc' } }, T('11:10'));
+    const avant = e.blocs.length;
+    refuse(() => appliquer(e, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: 'L1' }, { numero: '7' }] }, T('11:11')), 'Ligne 2');
+    refuse(() => appliquer(e, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: '', volume: '' }] }, T('11:11')), 'au moins un');
+    refuse(() => appliquer(e, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ volume: '12' }] }, T('11:11')), 'Ligne 1');
+    e = appliquer(e, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: 'L1', volume: '12' }, { numero: 'L2', volume: '7', pression: '230' }, {}] }, T('11:12'));
+    assert.strictEqual(e.blocs.length, avant + 2);
+    assert.deepStrictEqual(e.blocs.slice(-2).map(b => [b.participantId, b.proprietaire, b.etat]), [['P1', 'Luc MARTIN', 'a-analyser'], ['P1', 'Luc MARTIN', 'a-analyser']]);
+    e = appliquer(e, { type: 'blocs-ajouter', proprietaire: 'SSF 25', blocs: [{ numero: 'C1' }] }, T('11:13'));
+    assert.deepStrictEqual([e.blocs.at(-1).participantId, e.blocs.at(-1).proprietaire], [null, 'SSF 25']);
+    const g = appliquer(e, { type: 'fabrication-creer', blocId: e.blocs.at(-2).id }, T('11:15'));
+    assert.strictEqual(g.fabrications.at(-1).utilisateur, 'Luc MARTIN');
+    refuse(() => appliquer(e, { type: 'blocs-ajouter', participantId: 'P9', blocs: [{ numero: 'X' }] }, T('11:14')), 'plus dans la liste');
+});
+
 ok('retrait puis remise en service : à analyser de nouveau', () => {
     e = appliquer(e, { type: 'bloc-retirer', id: 'B1', motif: 'épreuve dépassée' }, T('12:00'));
     refuse(() => appliquer(e, { type: 'fabrication-creer', blocId: 'B1' }, T('12:01')), 'retiré');

@@ -193,11 +193,20 @@ const blocUtilisable = (etat, blocId) => {
     return { ok: true };
 };
 
-const champsBloc = (c, avant = {}) => {
+const champsBloc = (c, avant = {}, etat = null) => {
     const b = { ...avant };
+    // Propriétaire : un participant du secours (participantId) ou un texte libre (club, SSF…)
+    if ('participantId' in c) {
+        b.participantId = c.participantId || null;
+        if (b.participantId) {
+            const p = etat && etat.participants.find(x => x.id === b.participantId);
+            if (!p) throw refus('Ce plongeur n\'est plus dans la liste du secours.');
+            b.proprietaire = nomComplet(p.fiche);
+        }
+    }
     if ('numero' in c) b.numero = texteNet(c.numero);
     if ('volume' in c) b.volume = nombre(c.volume, 'Volume', { max: 100, vide: true });
-    if ('proprietaire' in c) b.proprietaire = texteNet(c.proprietaire);
+    if ('proprietaire' in c && !b.participantId) b.proprietaire = texteNet(c.proprietaire);
     if ('pressionService' in c) b.pressionService = nombre(c.pressionService, 'Pression de service', { max: 400, vide: true });
     if ('pression' in c) b.pression = nombre(c.pression, 'Pression', { max: 400, vide: true });
     if ('notes' in c) b.notes = texteNet(c.notes);
@@ -356,15 +365,28 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         // ------------------------------------------------------------ bouteilles et gaz
         case 'bloc-ajouter': {
-            const b = champsBloc(action.champs || {}, { proprietaire: '', volume: null, pressionService: null, pression: null, notes: '' });
+            const b = champsBloc(action.champs || {}, { proprietaire: '', participantId: null, volume: null, pressionService: null, pression: null, notes: '' }, etat);
             if (etat.blocs.some(x => x.numero.toLowerCase() === b.numero.toLowerCase())) throw refus(`Le bloc ${b.numero} est déjà dans le registre.`);
             const bloc = { ...b, id: `B${etat.prochainBloc}`, o2: null, he: null, etat: 'a-analyser', derniereAnalyse: null, motifRetrait: '' };
             return { ...etat, blocs: [...etat.blocs, bloc], prochainBloc: etat.prochainBloc + 1 };
         }
 
+        // Plusieurs blocs d'un même propriétaire en une fois (tout ou rien)
+        case 'blocs-ajouter': {
+            const lignes = (action.blocs || []).filter(l => Object.values(l || {}).some(v => texteNet(v)));
+            if (!lignes.length) throw refus('Indiquez au moins un bloc.');
+            const commun = { participantId: action.participantId || null, proprietaire: action.proprietaire || '' };
+            let suivant = etat;
+            lignes.forEach((l, i) => {
+                if (!texteNet(l.numero)) throw refus(`Ligne ${i + 1} : le numéro du bloc est obligatoire.`);
+                try { suivant = appliquer(suivant, { type: 'bloc-ajouter', champs: { ...l, ...commun } }, maintenant); } catch (e) { throw e.refus ? refus(`Ligne ${i + 1} : ${e.message}`) : e; }
+            });
+            return suivant;
+        }
+
         case 'bloc-modifier': {
             const avant = trouverBloc(etat, action.id);
-            const b = champsBloc(action.champs || {}, avant);
+            const b = champsBloc(action.champs || {}, avant, etat);
             if (etat.blocs.some(x => x.id !== b.id && x.numero.toLowerCase() === b.numero.toLowerCase())) throw refus(`Le bloc ${b.numero} est déjà dans le registre.`);
             return remplacerBloc(etat, b);
         }
@@ -404,6 +426,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (b.etat === 'en-fabrication') throw refus(`Une fiche de fabrication est déjà en cours sur le bloc ${b.numero}.`);
             const fiche = champsFabrication({
                 initial: { pression: b.pression ?? '', o2: b.o2 ?? '', he: b.he ?? '' },
+                utilisateur: b.participantId ? b.proprietaire : '',
                 ...(action.champs || {}),
             }, FABRICATION_VIDE());
             const f = { ...fiche, id: `G${etat.prochainFabrication}`, blocId: b.id, statut: 'en-cours', creeLe: maintenant };

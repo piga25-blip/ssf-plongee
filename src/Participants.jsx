@@ -1,5 +1,7 @@
 // Plongeurs et porteurs présents sur le secours
 const Participants = ({ etat, agir, montrer, verrouille }) => {
+    const [blocsDe, setBlocsDe] = useState(null);     // participant dont on ajoute les blocs
+    const nbBlocs = (id) => (etat.blocs || []).filter(b => b.participantId === id && b.etat !== 'retire').length;
     const maintenant = useMaintenant();
     const [ajout, setAjout] = useState(null);       // { onglet, filtre, choisi, fiche, role, garder }
     const [edition, setEdition] = useState(null);   // { id, fiche, role, reporter, plongeurId }
@@ -60,6 +62,7 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
                 <td className="droite actions-ligne">
                     {!verrouille && <>
                         <button type="button" className="btn petit" onClick={() => setEdition({ id: p.id, fiche: ficheComplete(p.fiche), role: p.role, reporter: true, plongeurId: p.plongeurId })}>Fiche</button>
+                        {!p.depart && <button type="button" className="btn petit" title="Ajouter les blocs de cette personne" onClick={() => setBlocsDe(p.id)}>Blocs{nbBlocs(p.id) ? ` (${nbBlocs(p.id)})` : ''}</button>}
                         {!p.depart && p.role === 'plongeur' && <button type="button" className="btn petit" onClick={() => setSortie({ id: p.id, nom: nomComplet(p.fiche), heure: versChampHeure() })}>Sortie de l'eau</button>}
                         {!p.depart
                             ? <button type="button" className="btn petit" onClick={() => confirmer(`Enregistrer le départ de ${nomComplet(p.fiche)} du secours ?`, { type: 'participant-depart', id: p.id })}>Départ</button>
@@ -140,6 +143,7 @@ const Participants = ({ etat, agir, montrer, verrouille }) => {
                 </Fenetre>
             )}
 
+            {blocsDe && <AjoutBlocs etat={etat} agir={agir} montrer={montrer} participantId={blocsDe} onFermer={() => setBlocsDe(null)} />}
             {sortie && (
                 <Fenetre titre={`Sortie de l'eau de ${sortie.nom}`} onFermer={() => setSortie(null)}
                     pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setSortie(null)}>Annuler</button>

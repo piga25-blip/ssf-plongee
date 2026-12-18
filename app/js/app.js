@@ -479,6 +479,8 @@ const Participants = ({
   montrer,
   verrouille
 }) => {
+  const [blocsDe, setBlocsDe] = useState(null); // participant dont on ajoute les blocs
+  const nbBlocs = id => (etat.blocs || []).filter(b => b.participantId === id && b.etat !== 'retire').length;
   const maintenant = useMaintenant();
   const [ajout, setAjout] = useState(null); // { onglet, filtre, choisi, fiche, role, garder }
   const [edition, setEdition] = useState(null); // { id, fiche, role, reporter, plongeurId }
@@ -592,7 +594,12 @@ const Participants = ({
         reporter: true,
         plongeurId: p.plongeurId
       })
-    }, "Fiche"), !p.depart && p.role === 'plongeur' && /*#__PURE__*/React.createElement("button", {
+    }, "Fiche"), !p.depart && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn petit",
+      title: "Ajouter les blocs de cette personne",
+      onClick: () => setBlocsDe(p.id)
+    }, "Blocs", nbBlocs(p.id) ? ` (${nbBlocs(p.id)})` : ''), !p.depart && p.role === 'plongeur' && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
       onClick: () => setSortie({
@@ -783,7 +790,13 @@ const Participants = ({
       ...edition,
       reporter: e.target.checked
     })
-  }), " Reporter aussi les modifications dans le fichier des plongeurs")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
+  }), " Reporter aussi les modifications dans le fichier des plongeurs")), blocsDe && /*#__PURE__*/React.createElement(AjoutBlocs, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    participantId: blocsDe,
+    onFermer: () => setBlocsDe(null)
+  }), sortie && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Sortie de l'eau de ${sortie.nom}`,
     onFermer: () => setSortie(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
@@ -986,6 +999,143 @@ const ETATS_BLOC = {
 const ETAPES_090 = [['remplissageO2', 'Remplissage O2', 'apresO2'], ['verifO2', 'Vérification O2'], ['remplissageHe', 'Remplissage He', 'apresHe'], ['verifO2He', 'Vérification O2 + He'], ['remplissageAir', 'Remplissage air', 'apresAir'], ['verifFinale', 'Vérification O2 + He + air']];
 const melangeDuBloc = b => b.o2 == null ? '—' : `${Melange.nomMelange(b.o2, b.he)}`;
 const teneursDuBloc = b => b.o2 == null ? '' : `O2 ${b.o2} % · He ${b.he || 0} %`;
+
+// Nom du propriétaire : celui du plongeur à jour s'il est relié à un participant
+const proprietaireDe = (etat, b) => {
+  const p = b.participantId && etat.participants.find(x => x.id === b.participantId);
+  return p ? nomComplet(p.fiche) : b.proprietaire;
+};
+
+// Choix du propriétaire : un plongeur (ou porteur) présent, ou un autre propriétaire (club, SSF…)
+const ChoixProprietaire = ({
+  etat,
+  valeur,
+  onChange
+}) => {
+  const presents = etat.participants.filter(p => !p.depart || p.id === valeur.participantId);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Propri\xE9taire"
+  }, /*#__PURE__*/React.createElement("select", {
+    value: valeur.participantId || '',
+    onChange: e => onChange({
+      ...valeur,
+      participantId: e.target.value || null
+    })
+  }, presents.map(p => /*#__PURE__*/React.createElement("option", {
+    key: p.id,
+    value: p.id
+  }, p.role === 'plongeur' ? '🤿' : '🎒', " ", nomComplet(p.fiche))), /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Autre (club, SSF, pr\xEAt\u2026)"))), !valeur.participantId && /*#__PURE__*/React.createElement(Champ, {
+    label: "Nom du propri\xE9taire"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: valeur.proprietaire,
+    onChange: e => onChange({
+      ...valeur,
+      proprietaire: e.target.value
+    }),
+    placeholder: "club, SSF 25\u2026"
+  })));
+};
+
+// Ajout de plusieurs blocs d'un même propriétaire, une ligne par bloc
+const LIGNE_BLOC = () => ({
+  numero: '',
+  volume: '',
+  pressionService: '',
+  pression: '',
+  notes: ''
+});
+const AjoutBlocs = ({
+  etat,
+  agir,
+  montrer,
+  participantId,
+  onFermer
+}) => {
+  const premier = participantId || (etat.participants.find(p => !p.depart && p.role === 'plongeur') || {}).id || null;
+  const [proprio, setProprio] = useState({
+    participantId: premier,
+    proprietaire: ''
+  });
+  const [lignes, setLignes] = useState([LIGNE_BLOC(), LIGNE_BLOC()]);
+  const changer = (i, cle, v) => {
+    const l = lignes.map((x, j) => j === i ? {
+      ...x,
+      [cle]: v
+    } : x);
+    // une ligne vide est toujours proposée à la fin
+    if (i === l.length - 1 && v) l.push(LIGNE_BLOC());
+    setLignes(l);
+  };
+  const nbRemplies = lignes.filter(l => l.numero.trim()).length;
+  const enregistrer = () => agir({
+    type: 'blocs-ajouter',
+    ...proprio,
+    blocs: lignes
+  }).then(() => {
+    montrer(`${nbRemplies} bloc${nbRemplies > 1 ? 's' : ''} ajouté${nbRemplies > 1 ? 's' : ''}`);
+    onFermer();
+  }).catch(e => montrer(e.message, 'erreur'));
+  return /*#__PURE__*/React.createElement(Fenetre, {
+    large: true,
+    titre: "Ajouter des blocs",
+    onFermer: onFermer,
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: onFermer
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrer,
+      disabled: !nbRemplies
+    }, "Enregistrer ", nbRemplies > 0 ? `${nbRemplies} bloc${nbRemplies > 1 ? 's' : ''}` : ''))
+  }, /*#__PURE__*/React.createElement(ChoixProprietaire, {
+    etat: etat,
+    valeur: proprio,
+    onChange: setProprio
+  }), /*#__PURE__*/React.createElement("table", {
+    className: "tableau saisie-blocs"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "N\xB0 du bloc"), /*#__PURE__*/React.createElement("th", null, "Volume (L)"), /*#__PURE__*/React.createElement("th", null, "Pression de service (b)"), /*#__PURE__*/React.createElement("th", null, "Pression actuelle (b)"), /*#__PURE__*/React.createElement("th", null, "Remarques"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, lignes.map((l, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    "aria-label": `N° du bloc, ligne ${i + 1}`,
+    value: l.numero,
+    onChange: e => changer(i, 'numero', e.target.value),
+    autoFocus: i === 0
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    "aria-label": `Volume, ligne ${i + 1}`,
+    inputMode: "decimal",
+    value: l.volume,
+    onChange: e => changer(i, 'volume', e.target.value)
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    "aria-label": `Pression de service, ligne ${i + 1}`,
+    inputMode: "decimal",
+    value: l.pressionService,
+    onChange: e => changer(i, 'pressionService', e.target.value)
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    "aria-label": `Pression actuelle, ligne ${i + 1}`,
+    inputMode: "decimal",
+    value: l.pression,
+    onChange: e => changer(i, 'pression', e.target.value)
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+    "aria-label": `Remarques, ligne ${i + 1}`,
+    value: l.notes,
+    onChange: e => changer(i, 'notes', e.target.value)
+  })), /*#__PURE__*/React.createElement("td", null, lignes.length > 1 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn discret petit",
+    "aria-label": `Enlever la ligne ${i + 1}`,
+    onClick: () => setLignes(lignes.filter((_, j) => j !== i))
+  }, "\u2715")))))), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Une nouvelle ligne appara\xEEt d\xE8s que la derni\xE8re est commenc\xE9e ; les lignes vides sont ignor\xE9es. Les blocs ajout\xE9s sont \xAB \xE0 analyser \xBB."));
+};
 
 // --------------------------------------------------------------- fiche SSF 090
 const Fiche090 = ({
@@ -1322,7 +1472,8 @@ const Gaz = ({
   verrouille
 }) => {
   const maintenant = useMaintenant();
-  const [edition, setEdition] = useState(null); // { id?, numero, volume, proprietaire, pressionService, pression, notes }
+  const [edition, setEdition] = useState(null); // { id, numero, volume, participantId, proprietaire, pressionService, pression, notes }
+  const [ajout, setAjout] = useState(false);
   const [analyse, setAnalyse] = useState(null); // { id, o2, he, pression, par }
   const [fiche, setFiche] = useState(null); // id de fabrication
   const [voirRetires, setVoirRetires] = useState(false);
@@ -1338,12 +1489,9 @@ const Gaz = ({
       id,
       ...champs
     } = edition;
-    agir(id ? {
+    agir({
       type: 'bloc-modifier',
       id,
-      champs
-    } : {
-      type: 'bloc-ajouter',
       champs
     }).then(() => {
       montrer(`Bloc ${champs.numero} enregistré`);
@@ -1396,15 +1544,8 @@ const Gaz = ({
   }), !verrouille && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn principal",
-    onClick: () => setEdition({
-      numero: '',
-      volume: '',
-      proprietaire: '',
-      pressionService: '',
-      pression: '',
-      notes: ''
-    })
-  }, "+ Ajouter un bloc")), visibles.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    onClick: () => setAjout(true)
+  }, "+ Ajouter des blocs")), visibles.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "vide"
   }, "Aucun bloc dans le registre. Ajoutez les bouteilles arriv\xE9es sur le secours.") : /*#__PURE__*/React.createElement("table", {
     className: "tableau blocs"
@@ -1417,7 +1558,7 @@ const Gaz = ({
       className: b.etat === 'retire' ? 'parti' : ''
     }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, b.numero), b.volume && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
-    }, b.volume, " L", b.pressionService ? ` · ${b.pressionService} b service` : '')), /*#__PURE__*/React.createElement("td", null, b.proprietaire), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, melangeDuBloc(b)), /*#__PURE__*/React.createElement("div", {
+    }, b.volume, " L", b.pressionService ? ` · ${b.pressionService} b service` : '')), /*#__PURE__*/React.createElement("td", null, b.participantId ? '🤿 ' : '', proprietaireDe(etat, b)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, melangeDuBloc(b)), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
     }, teneursDuBloc(b))), /*#__PURE__*/React.createElement("td", null, b.pression != null ? `${b.pression} b` : '—'), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(Badge, {
       type: type
@@ -1448,7 +1589,8 @@ const Gaz = ({
         id: b.id,
         numero: b.numero,
         volume: b.volume ?? '',
-        proprietaire: b.proprietaire,
+        participantId: b.participantId || null,
+        proprietaire: b.participantId ? '' : b.proprietaire,
         pressionService: b.pressionService ?? '',
         pression: b.pression ?? '',
         notes: b.notes
@@ -1487,7 +1629,7 @@ const Gaz = ({
     className: "btn petit",
     onClick: () => setFiche(f.id)
   }, f.statut === 'en-cours' && !verrouille ? 'Continuer' : 'Voir'))))))), edition && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: edition.id ? `Bloc ${edition.numero}` : 'Nouveau bloc',
+    titre: `Bloc ${edition.numero}`,
     onFermer: () => setEdition(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
@@ -1500,8 +1642,6 @@ const Gaz = ({
       className: "btn principal",
       onClick: enregistrerBloc
     }, "Enregistrer"))
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
     label: "N\xB0 du bloc"
   }, /*#__PURE__*/React.createElement("input", {
@@ -1511,16 +1651,11 @@ const Gaz = ({
       numero: e.target.value
     }),
     autoFocus: true
-  })), /*#__PURE__*/React.createElement(Champ, {
-    label: "Propri\xE9taire"
-  }, /*#__PURE__*/React.createElement("input", {
-    value: edition.proprietaire,
-    onChange: e => setEdition({
-      ...edition,
-      proprietaire: e.target.value
-    }),
-    placeholder: "plongeur, club, SSF\u2026"
-  }))), /*#__PURE__*/React.createElement("div", {
+  })), /*#__PURE__*/React.createElement(ChoixProprietaire, {
+    etat: etat,
+    valeur: edition,
+    onChange: setEdition
+  }), /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
     label: "Volume (L)"
@@ -1557,9 +1692,12 @@ const Gaz = ({
       ...edition,
       notes: e.target.value
     })
-  })), !edition.id && /*#__PURE__*/React.createElement("p", {
-    className: "aide"
-  }, "Un nouveau bloc est \xAB \xE0 analyser \xBB : son contenu n'est pas connu tant qu'il n'a pas \xE9t\xE9 analys\xE9.")), analyse && /*#__PURE__*/React.createElement(Fenetre, {
+  }))), ajout && /*#__PURE__*/React.createElement(AjoutBlocs, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    onFermer: () => setAjout(false)
+  }), analyse && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Analyse du bloc ${blocDe(analyse.id).numero}`,
     onFermer: () => setAnalyse(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {

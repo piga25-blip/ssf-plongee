@@ -101,16 +101,28 @@ const SORTIE = path.join(__dirname, 'sortie');
         await ok('bouteilles et gaz : bloc ajouté puis analysé', async () => {
             await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
             await page.getByText('Aucun bloc dans le registre').waitFor();
-            await page.getByRole('button', { name: '+ Ajouter un bloc' }).click();
-            await fenetre().getByLabel('N° du bloc').fill('7');
-            await fenetre().getByLabel('Propriétaire').fill('SSF 25');
-            await fenetre().getByLabel('Volume (L)').fill('12');
-            await fenetre().getByLabel('Pression actuelle (b)').fill('50');
-            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
-            await page.locator('tr', { hasText: 'À analyser' }).waitFor();
-            await page.getByRole('button', { name: '+ Ajouter un bloc' }).click();
-            await fenetre().getByLabel('N° du bloc').fill('S40-2');
-            await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
+            // blocs du plongeur, depuis sa ligne : plusieurs blocs dans une seule fenêtre
+            await page.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }).click();
+            await page.locator('tr', { hasText: 'MARTIN' }).getByRole('button', { name: 'Blocs' }).click();
+            assert.ok((await fenetre().getByLabel('Propriétaire').locator('option:checked').innerText()).includes('Luc MARTIN'));
+            await fenetre().getByLabel('N° du bloc, ligne 1').fill('7');
+            await fenetre().getByLabel('Volume, ligne 1').fill('12');
+            await fenetre().getByLabel('Pression actuelle, ligne 1').fill('50');
+            await fenetre().getByLabel('N° du bloc, ligne 2').fill('L2');
+            await fenetre().getByLabel('Volume, ligne 2').fill('7');
+            await fenetre().getByLabel('N° du bloc, ligne 3').fill('L3');
+            await fenetre().getByLabel('N° du bloc, ligne 4').waitFor();
+            await photo('06a-ajout-blocs');
+            await fenetre().getByRole('button', { name: 'Enregistrer 3 blocs' }).click();
+            await page.locator('tr', { hasText: 'MARTIN' }).getByRole('button', { name: 'Blocs (3)' }).waitFor();
+            await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
+            assert.strictEqual(await page.locator('tr', { hasText: 'Luc MARTIN' }).count(), 3);
+            // bloc d'un autre propriétaire
+            await page.getByRole('button', { name: '+ Ajouter des blocs' }).click();
+            await fenetre().getByLabel('Propriétaire').selectOption({ label: 'Autre (club, SSF, prêt…)' });
+            await fenetre().getByLabel('Nom du propriétaire').fill('SSF 25');
+            await fenetre().getByLabel('N° du bloc, ligne 1').fill('S40-2');
+            await fenetre().getByRole('button', { name: 'Enregistrer 1 bloc' }).click();
             await page.locator('tr', { hasText: 'S40-2' }).getByRole('button', { name: 'Analyser' }).click();
             await fenetre().getByLabel('O2 (%)').fill('50');
             await fenetre().getByLabel('Pression (b)').fill('200');
@@ -120,7 +132,7 @@ const SORTIE = path.join(__dirname, 'sortie');
         });
 
         await ok('fiche SSF 090 : calcul d\'aide, étapes, deux analyses, bloc prêt', async () => {
-            await page.locator('tr', { hasText: 'SSF 25' }).getByRole('button', { name: 'Fabriquer' }).click();
+            await page.locator('table.blocs tr', { has: page.locator('td strong', { hasText: /^7$/ }) }).getByRole('button', { name: 'Fabriquer' }).click();
             const f = fenetre();
             await f.getByLabel('Nom utilisateur').fill('Luc MARTIN');
             await f.getByLabel('O2 (%)').first().fill('21');
@@ -147,7 +159,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             await photo('06-fiche-090');
             await f.getByRole('button', { name: 'Valider : bloc prêt' }).click();
             await fenetre().waitFor({ state: 'detached' });
-            const ligne = page.locator('tr', { hasText: 'SSF 25' });
+            const ligne = page.locator('table.blocs tr', { has: page.locator('td strong', { hasText: /^7$/ }) });
             assert.ok((await ligne.innerText()).includes('Trimix 18/45'));
             assert.ok((await ligne.innerText()).includes('198 b'));
             await ligne.getByText('Prêt').waitFor();

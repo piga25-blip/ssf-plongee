@@ -104,6 +104,8 @@ legend small { font-weight: 400; color: var(--gris); }
 .bascule button:disabled { cursor: default; }
 .champ .bascule { align-self: flex-start; }
 .blocs td { vertical-align: top; }
+.saisie-blocs td { padding: 4px 6px; }
+.saisie-blocs input { width: 100%; box-sizing: border-box; }
 
 .imprime-seulement { display: none; }
 @media print {
