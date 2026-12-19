@@ -92,6 +92,13 @@ Aucun calcul de décompression.
 - Fichier des plongeurs : 🗑 par ligne ; « Vider le fichier » après confirmation puis SUPPRIMER tapé (`DELETE /api/plongeurs`), copie `fichier-plongeurs-vide-le-<date>.json` gardée.
 - Check-liste : « + Ajouter un point » (fenêtre Points à cocher), pour l'équipe ou chaque plongeur, « compte pour le feu vert » facultatif (coché alors directement dans la liste). Gardé dans `pointsAjoutes` du secours (actions `point-ajouter`, `point-retirer`, clés `A1` / `P2:A1` dans `verifs`) ; « garder pour les prochains secours » l'écrit dans `points-type.json` du poste, repris à la création d'un secours.
 
+## Temps des plongeurs et profondeurs (19/12/2026)
+
+- Onglet « ⏱ Temps des plongeurs » (partie Opérationnel, `src/Temps.jsx`) : par plongeur, plongées, temps dans l'eau (durée lue si notée, sinon entre les étapes), temps dans l'exondé, profondeur max, dernière sortie ; frise de la journée (eau / exondé / surface) ; détail par plongée. Calculé à partir des étapes des équipes, rien n'est stocké en plus. Aucun calcul de décompression.
+- Profondeur max connue de chaque siphon (`profondeurs` du secours) : saisie en plongeant le siphon (`profondeurSiphon` des actions `equipe-entree` et `equipe-plonge`) ou dans le tableau « Siphons de la cavité » (action `siphon-modifier`).
+- Profondeur et durée lues sur l'ordinateur de chaque plongeur : à la sortie de l'eau (`mesures` des actions `equipe-sort` et `equipe-sortie`, posées sur la plongée qui se termine) ou ensuite (`equipe-mesures`) ; gardées dans `mesures` de l'étape « plonge ».
+- Note sur ce que fait l'équipe dans l'exondé : `note` de l'étape « sort » (action `equipe-note-exonde`).
+
 ## Matériel commun et caissons (lot 6)
 
 - Onglet « 🧰 Matériel » (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire, modifiables sur place. La **liste type** (la malle plongée) est gardée sur le poste (`materiel-type.json`) : « 📤 Enregistrer comme liste type », puis « 📥 Reprendre la liste type » dans un autre secours (sans doublon).

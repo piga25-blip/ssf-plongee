@@ -1,6 +1,6 @@
 // Film P5 : passage des siphons — équipe dans le S1, sortie de l'eau dans l'exondé (premier appel
-// attendu), alerte « sans nouvelles », nouvelles reçues, plongée du S2 et demi-tour, retour par le S1,
-// fin de plongée, main courante.
+// attendu, profondeur lue sur l'ordinateur), alerte « sans nouvelles », nouvelles reçues, plongée du S2
+// et demi-tour, retour par le S1, fin de plongée, temps des plongeurs, main courante.
 const { executer } = require('./outils');
 const P = require('./preparation');
 
@@ -23,6 +23,7 @@ executer('P5-siphons', 'Passage des siphons et alertes', async (t) => {
     await t.saisir(fenetre().getByLabel('Heure de début de plongée'), '', { iso: champHeure(dans(-45)) });
     await t.saisir(fenetre().getByLabel('Fin de plongée estimée'), '', { iso: champHeure(dans(15)) });
     await t.saisir(fenetre().getByLabel('Nom du S1 (facultatif)'), 'Siphon de la Doux');
+    await t.saisir(fenetre().getByLabel('Profondeur max du S1 (m, facultatif)'), '25');
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer le début' }));
     await carte.getByText(/Dans le S1/).waitFor();
     await t.debutFilm();
@@ -42,6 +43,10 @@ executer('P5-siphons', 'Passage des siphons et alertes', async (t) => {
     await t.dire('On peut fixer l\'heure limite du premier appel. Il faut laisser le temps d\'installer la communication depuis l\'exondé.',
         `Pour le film, on la met à ${heure(appel)} : elle est déjà passée.`);
     await t.saisir(fenetre().getByLabel('Premier appel attendu avant (facultatif)'), heure(appel), { iso: champHeure(appel) });
+    await t.viser(fenetre().locator('.mesures-plongee'));
+    await t.dire('Si on les connaît, on note la profondeur maximale et la durée lues sur l\'ordinateur de chaque plongeur. Sinon, la profondeur connue du siphon sera reprise.');
+    await t.saisir(fenetre().getByLabel('Profondeur max de Luc MARTIN'), '27');
+    await t.saisir(fenetre().getByLabel('Durée de plongée de Luc MARTIN'), '18');
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer la sortie de l\'eau' }));
     await carte.locator('.badge', { hasText: 'Dans l\'exondé' }).waitFor();
     await t.viser(carte.locator('.parcours'));
@@ -76,7 +81,8 @@ executer('P5-siphons', 'Passage des siphons et alertes', async (t) => {
     const finS2 = dans(20);
     await t.saisir(fenetre().getByLabel('Fin de plongée estimée'), heure(finS2), { iso: champHeure(finS2) });
     await t.saisir(fenetre().getByLabel('Nom du S2 (facultatif)'), 'Laminoir');
-    await t.dire('Chaque plongée a sa propre fin estimée, et donc sa propre alerte de retard.');
+    await t.saisir(fenetre().getByLabel('Profondeur max du S2 (m, facultatif)'), '12');
+    await t.dire('Chaque plongée a sa propre fin estimée, et donc sa propre alerte de retard. La profondeur maximale connue du siphon est retenue pour tout le secours.');
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer la plongée' }));
     await carte.getByText(/Dans le S2/).waitFor();
     await t.viser(carte.locator('.parcours'));
@@ -105,6 +111,24 @@ executer('P5-siphons', 'Passage des siphons et alertes', async (t) => {
     await t.dire('La plongée est finie : l\'intervalle de surface du plongeur repart de cette sortie.');
     await t.viser(carte.getByRole('button', { name: '↶' }));
     await t.dire('Une étape saisie par erreur ? La flèche annule la dernière étape, et la main courante le note.');
+
+    await t.chapitre('Le temps des plongeurs');
+    await t.clic(p.getByRole('tab', { name: '⏱ Temps des plongeurs' }));
+    const ligne = p.locator('table.temps > tbody > tr', { hasText: 'MARTIN' }).first();
+    await t.viser(ligne);
+    await t.dire('L\'onglet « Temps des plongeurs » fait le bilan de chaque plongeur : nombre de plongées, temps passé dans l\'eau, temps passé dans l\'exondé entre deux plongées, profondeur maximale et dernière sortie.',
+        'Aucun calcul de décompression n\'est fait : ces chiffres aident le TRSP à décider quand un plongeur peut repartir.');
+    await t.viser(p.locator('.frise').first());
+    await t.dire('La frise montre sa journée : en bleu les plongées, avec le siphon et la profondeur ; en brun l\'exondé ; en gris la surface.');
+    await t.clic(ligne.getByRole('button', { name: 'Détail' }));
+    await t.viser(p.locator('.detail-temps'));
+    await t.dire('Le détail reprend chaque plongée et chaque passage dans l\'exondé. La profondeur est « lue » quand elle vient de l\'ordinateur du plongeur, sinon c\'est celle du siphon.');
+    await t.clic(p.locator('.detail-temps tr.exonde').first().getByRole('button', { name: 'Note' }));
+    await t.saisir(fenetre().getByLabel('Ce que fait l\'équipe dans l\'exondé (facultatif)'), 'Équipement du S2');
+    await t.clic(fenetre().getByRole('button', { name: 'Enregistrer' }));
+    await t.dire('On peut noter ce que l\'équipe a fait dans l\'exondé, et corriger après coup une profondeur lue.');
+    await t.viser(p.locator('table.siphons'));
+    await t.dire('En bas, les siphons de la cavité, avec leur nom et leur profondeur maximale connue, modifiables.');
 
     await t.chapitre('La main courante');
     await t.clic(p.getByRole('tab', { name: '📋 Main courante' }));

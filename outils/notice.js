@@ -85,7 +85,7 @@ const contenu = [
     puce('**Caissons hyperbares** : l\'annuaire SSF 079 (voir chapitre 10).'),
     puce('**Importer un secours** : reprendre un secours exporté depuis un autre poste.'),
     p('En haut de chaque secours : **📡 PC** (liaison), **Sauvegarder** et **Sauvegardes**, **Exporter**, **Imprimer**, et **Clôturer** à la fin du secours (le secours passe alors en lecture seule).'),
-    p('Les onglets du secours sont rangés en trois parties, chacune de sa couleur : **Contrôle** (orange : 🤿 Plongeurs et porteurs, 🧪 Bouteilles et gaz, 🧰 Matériel), ce qu\'on vérifie avant d\'engager ; **Opérationnel** (bleu-vert : 🌊 Équipes plongée, 📦 Charges), ce qu\'on suit pendant le secours ; **Informations** (violet : 📋 Main courante, 🏥 Caissons), ce qu\'on consigne ou consulte. Un secours avec une équipe en plongée ou dans l\'exondé s\'ouvre directement sur les équipes.'),
+    p('Les onglets du secours sont rangés en trois parties, chacune de sa couleur : **Contrôle** (orange : 🤿 Plongeurs et porteurs, 🧪 Bouteilles et gaz, 🧰 Matériel), ce qu\'on vérifie avant d\'engager ; **Opérationnel** (bleu-vert : 🌊 Équipes plongée, ⏱ Temps des plongeurs, 📦 Charges), ce qu\'on suit pendant le secours ; **Informations** (violet : 📋 Main courante, 🏥 Caissons), ce qu\'on consigne ou consulte. Un secours avec une équipe en plongée ou dans l\'exondé s\'ouvre directement sur les équipes.'),
 
     h1('4. Fichier des plongeurs'),
     p('Le fichier permanent garde la fiche de chaque plongeur : identité, club ou département, niveau et qualifications (air, nitrox, trimix, recycleur…), date du certificat médical, personne à prévenir. Il évite de tout ressaisir à chaque secours.'),
@@ -146,6 +146,12 @@ const contenu = [
     h2('Retard'),
     p('Dès que l\'heure de fin estimée est dépassée, un bandeau rouge s\'affiche sur tous les onglets : **« Équipe PL 2 en retard de 10 min »**. Il disparaît dès que l\'équipe sort de l\'eau (dans l\'exondé ou au départ).'),
     ...image('11-equipes.png', 'Équipe en plongée et alerte de retard'),
+    h2('Profondeurs'),
+    p('En plongeant un siphon, on peut indiquer sa **profondeur maximale connue** (« Profondeur max du S1 », facultative) : elle est retenue pour tout le secours et reprise pour chaque passage. À chaque sortie de l\'eau (dans l\'exondé ou au départ), la fenêtre propose aussi, pour chaque plongeur, la **profondeur maximale et la durée lues sur son ordinateur** (facultatives) : elles remplacent alors la profondeur du siphon pour cette plongée.'),
+    h2('Temps des plongeurs'),
+    p('Onglet **⏱ Temps des plongeurs** (partie Opérationnel) : une ligne par plongeur, avec où il est, le nombre de plongées, le **temps passé dans l\'eau**, le **temps passé dans l\'exondé** entre deux plongées, la **profondeur maximale** et l\'heure de sa dernière sortie de l\'eau. Sous chaque ligne, une **frise de la journée** : en bleu les plongées (siphon et profondeur), en brun l\'exondé, en gris la surface.'),
+    p('**Détail** liste chaque plongée et chaque passage dans l\'exondé, avec ses heures, sa durée et sa profondeur (« lue » ou « siphon »). **Profondeur lue** permet de noter ou corriger après coup la profondeur et la durée lues sur l\'ordinateur ; **Note** indique ce que l\'équipe a fait dans l\'exondé (par exemple « équipement du S2 »). En bas, le tableau **Siphons de la cavité** donne le nom et la profondeur maximale connue de chaque siphon, modifiables. Aucun calcul de décompression n\'est fait.'),
+    ...image('21-temps-plongeurs.png', 'Temps des plongeurs : plongées, exondé, profondeurs et frise de la journée'),
 
     h1('9. Matériel commun (SSF 088)'),
     p('Onglet **🧰 Matériel** : la liste du matériel plongée commun, modifiable directement dans le tableau : ✔ vérifié, matériel, quantité, au PC (o/n), sur site (o/n), commentaire.'),

@@ -59,7 +59,7 @@ executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
     await t.viser(p.locator('.groupe-onglets.controle'));
     await t.dire('En orange, « Contrôle » : ce que l\'on vérifie avant d\'engager. Plongeurs et porteurs, bouteilles et gaz, matériel.');
     await t.viser(p.locator('.groupe-onglets.operationnel'));
-    await t.dire('En bleu-vert, « Opérationnel » : ce que l\'on suit pendant le secours. Équipes plongée et charges.',
+    await t.dire('En bleu-vert, « Opérationnel » : ce que l\'on suit pendant le secours. Équipes plongée, temps des plongeurs et charges.',
         'Un secours qui a une équipe sous terre s\'ouvre directement sur les équipes.');
     await t.viser(p.locator('.groupe-onglets.informations'));
     await t.dire('En violet, « Informations » : ce que l\'on consigne ou consulte. La main courante et l\'annuaire des caissons.');
