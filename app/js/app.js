@@ -144,9 +144,15 @@ const api = {
     fiche
   }),
   supprimerPlongeur: id => appel('DELETE', 'plongeurs/' + encodeURIComponent(id)),
+  viderFichier: () => appel('DELETE', 'plongeurs', {
+    confirmation: 'SUPPRIMER'
+  }),
   listeSecours: () => appel('GET', 'secours'),
   creerSecours: infos => appel('POST', 'secours', infos),
   secours: id => appel('GET', 'secours/' + encodeURIComponent(id)),
+  supprimerSecours: (id, confirmation) => appel('DELETE', 'secours/' + encodeURIComponent(id), {
+    confirmation
+  }),
   action: (id, action) => appel('POST', `secours/${encodeURIComponent(id)}/action`, action),
   sauvegarder: id => appel('POST', `secours/${encodeURIComponent(id)}/sauvegarder`, {}),
   sauvegardes: id => appel('GET', `secours/${encodeURIComponent(id)}/sauvegardes`),
@@ -169,6 +175,10 @@ const api = {
   materielType: () => appel('GET', 'materiel-type'),
   enregistrerMaterielType: articles => appel('POST', 'materiel-type', {
     articles
+  }),
+  pointsType: () => appel('GET', 'points-type'),
+  enregistrerPointsType: points => appel('POST', 'points-type', {
+    points
   }),
   miseAJour: () => appel('GET', 'mise-a-jour'),
   installerMiseAJour: () => appel('POST', 'mise-a-jour/installer', {}),
@@ -501,14 +511,40 @@ const FichierPlongeurs = ({
       montrer(e.message, 'erreur');
     }
   };
-  const supprimer = async () => {
-    if (!(await confirmer(`Supprimer ${nomComplet(edition.fiche)} du fichier des plongeurs ?\nLes secours où il a participé gardent sa fiche.`, {
+  const supprimer = async (id, fiche) => {
+    if (!(await confirmer(`Supprimer ${nomComplet(fiche)} du fichier des plongeurs ?\nLes secours où il a participé gardent sa fiche.`, {
       bouton: 'Supprimer',
       danger: true
     }))) return;
     try {
-      await api.supprimerPlongeur(edition.id);
+      await api.supprimerPlongeur(id);
       setEdition(null);
+      montrer(`${nomComplet(fiche)} supprimé du fichier`);
+      charger();
+    } catch (e) {
+      montrer(e.message, 'erreur');
+    }
+  };
+  // Tout le fichier : une confirmation, puis SUPPRIMER à taper ; une copie datée du fichier est gardée sur le poste
+  const vider = async () => {
+    const n = fichier.plongeurs.length;
+    if (!(await confirmer(`Supprimer les ${n} plongeur${n > 1 ? 's' : ''} du fichier ?\nLes secours gardent les fiches de leurs participants. Une copie du fichier actuel est gardée dans le dossier des données.`, {
+      bouton: 'Continuer',
+      danger: true
+    }))) return;
+    const mot = await demanderTexte('Dernière vérification : tapez SUPPRIMER pour vider le fichier des plongeurs.', {
+      label: 'Tapez SUPPRIMER',
+      bouton: 'Vider le fichier',
+      danger: true
+    });
+    if (mot === null) return;
+    if (mot.toUpperCase() !== 'SUPPRIMER') {
+      montrer('Fichier non vidé : il fallait taper SUPPRIMER.', 'erreur');
+      return;
+    }
+    try {
+      await api.viderFichier();
+      montrer('Fichier des plongeurs vidé');
       charger();
     } catch (e) {
       montrer(e.message, 'erreur');
@@ -527,7 +563,11 @@ const FichierPlongeurs = ({
     type: "button",
     className: "btn",
     onClick: onRetour
-  }, "\u2190 Accueil"), /*#__PURE__*/React.createElement("button", {
+  }, "\u2190 Accueil"), fichier && fichier.plongeurs.length > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn danger",
+    onClick: vider
+  }, "\uD83D\uDDD1 Vider le fichier"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn principal",
     onClick: () => setEdition({
@@ -554,7 +594,7 @@ const FichierPlongeurs = ({
     }, dateCourte(p.certificatMedical), c.expire ? ' ⚠' : '') : /*#__PURE__*/React.createElement("span", {
       className: "discret-texte"
     }, "\u2014")), /*#__PURE__*/React.createElement("td", {
-      className: "droite"
+      className: "droite actions-ligne"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn petit",
@@ -562,7 +602,13 @@ const FichierPlongeurs = ({
         id: p.id,
         fiche: ficheComplete(p)
       })
-    }, "Modifier")));
+    }, "Modifier"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn discret petit",
+      title: "Supprimer du fichier",
+      "aria-label": `Supprimer ${nomComplet(p)}`,
+      onClick: () => supprimer(p.id, p)
+    }, "\uD83D\uDDD1")));
   }))), edition && /*#__PURE__*/React.createElement(Fenetre, {
     titre: edition.id ? `Fiche de ${nomComplet(edition.fiche)}` : 'Nouveau plongeur',
     large: true,
@@ -570,7 +616,7 @@ const FichierPlongeurs = ({
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, edition.id && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn danger",
-      onClick: supprimer
+      onClick: () => supprimer(edition.id, edition.fiche)
     }, "Supprimer du fichier"), /*#__PURE__*/React.createElement("span", {
       className: "espace"
     }), /*#__PURE__*/React.createElement("button", {
@@ -2630,8 +2676,17 @@ const Parcours = ({
 const POINTS_EQUIPE = [['briefing', 'Briefing fait (objectif, consignes, conduite à tenir)'], ['communication', 'Moyens de communication prévus (téléphone, fil)'], ['consignes-pc', 'Heure limite et consignes de retour annoncées au PC'], ['porteurs', 'Porteurs prévus pour le matériel']];
 const POINTS_PLONGEUR = [['equipement', 'Équipement personnel vérifié (combinaison, éclairages, ordinateur ou tables)'], ['apte', 'Apte et en forme ce jour']];
 // Points vérifiés par l'application (le feu vert en dépend) et informations à regarder (sans effet sur le feu)
+// Points ajoutés par l'utilisateur (etat.pointsAjoutes) : ceux « feu vert » s'ajoutent aux points vérifiés,
+// cochés à la main (cle : 'A3' pour l'équipe, 'P2:A3' pour un plongeur)
+const pointsAjoutes = (etat, pour, feu) => (etat.pointsAjoutes || []).filter(x => x.pour === pour && !!x.feu === feu);
 const checkListe = (etat, q, maintenant) => {
   const chefs = q.membres.filter(m => m.role === 'chef').length;
+  const verifs = q.verifs || {};
+  const manuel = (x, cle) => ({
+    texte: x.texte,
+    fait: !!verifs[cle],
+    cle
+  });
   const equipe = [{
     texte: 'Au moins un plongeur',
     fait: q.membres.length > 0
@@ -2641,7 +2696,7 @@ const checkListe = (etat, q, maintenant) => {
   }, {
     texte: 'Objectif renseigné',
     fait: !!(q.objectif || '').trim()
-  }];
+  }, ...pointsAjoutes(etat, 'equipe', true).map(x => manuel(x, x.id))];
   const infos = [];
   const plongeurs = q.membres.map(m => {
     const p = etat.participants.find(x => x.id === m.participantId);
@@ -2666,12 +2721,12 @@ const checkListe = (etat, q, maintenant) => {
       }, {
         texte: 'Contrôle du matériel fait',
         fait: m.lignes.length > 0 && m.lignes.every(l => l.controle)
-      }]
+      }, ...pointsAjoutes(etat, 'plongeur', true).map(x => manuel(x, `${m.participantId}:${x.id}`))]
     };
   });
   const tous = [...equipe, ...plongeurs.flatMap(p => p.points)];
-  const cles = [...POINTS_EQUIPE.map(([c]) => c), ...q.membres.flatMap(m => POINTS_PLONGEUR.map(([c]) => `${m.participantId}:${c}`))];
-  const coches = cles.filter(c => (q.verifs || {})[c]).length;
+  const cles = [...POINTS_EQUIPE.map(([c]) => c), ...pointsAjoutes(etat, 'equipe', false).map(x => x.id), ...q.membres.flatMap(m => [...POINTS_PLONGEUR.map(([c]) => c), ...pointsAjoutes(etat, 'plongeur', false).map(x => x.id)].map(c => `${m.participantId}:${c}`))];
+  const coches = cles.filter(c => verifs[c]).length;
   return {
     equipe,
     plongeurs,
@@ -2684,13 +2739,21 @@ const checkListe = (etat, q, maintenant) => {
   };
 };
 const PointListe = ({
-  point
-}) => /*#__PURE__*/React.createElement("li", {
+  point,
+  onBasculer
+}) => point.cle && onBasculer ? /*#__PURE__*/React.createElement("li", {
+  className: 'manuel' + (point.fait ? ' fait' : '')
+}, /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+  type: "checkbox",
+  checked: point.fait,
+  onChange: e => onBasculer(point.cle, e.target.checked)
+}), " ", point.texte)) : /*#__PURE__*/React.createElement("li", {
   className: point.fait ? 'fait' : ''
 }, point.fait ? '✓' : '○', " ", point.texte);
 const CheckListe = ({
   liste,
-  onCocher
+  onCocher,
+  onBasculer
 }) => /*#__PURE__*/React.createElement("div", {
   className: 'check-liste' + (liste.pret ? ' prete' : '')
 }, /*#__PURE__*/React.createElement("div", {
@@ -2707,13 +2770,15 @@ const CheckListe = ({
 }, "\u2611 Points \xE0 cocher (facultatif)", liste.coches ? ` · ${liste.coches} / ${liste.cles}` : '')), /*#__PURE__*/React.createElement("div", {
   className: "check-colonnes"
 }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "\xC9quipe"), /*#__PURE__*/React.createElement("ul", null, liste.equipe.map(x => /*#__PURE__*/React.createElement(PointListe, {
-  key: x.texte,
-  point: x
+  key: x.cle || x.texte,
+  point: x,
+  onBasculer: onBasculer
 })))), liste.plongeurs.map(p => /*#__PURE__*/React.createElement("div", {
   key: p.id
 }, /*#__PURE__*/React.createElement("strong", null, p.nom), /*#__PURE__*/React.createElement("ul", null, p.points.map(x => /*#__PURE__*/React.createElement(PointListe, {
-  key: x.texte,
-  point: x
+  key: x.cle || x.texte,
+  point: x,
+  onBasculer: onBasculer
 })))))), liste.infos.length > 0 && /*#__PURE__*/React.createElement("p", {
   className: "discret-texte"
 }, "\xC0 regarder : ", liste.infos.join(' · ')));
@@ -3110,6 +3175,7 @@ const Equipes = ({
   const [sortie, setSortie] = useState(null); // { id, heure, conclusion }
   const [nouvelles, setNouvelles] = useState(null); // { id, heure, texte, prochainAvant }
   const [points, setPoints] = useState(null); // id de l'équipe dont on coche les points facultatifs
+  const [nouveauPoint, setNouveauPoint] = useState(null); // { texte, pour, feu, garder } : point ajouté à la check-liste
   const [sortEau, setSortEau] = useState(null); // { id, cote, titre, heure, contactAvant } : sortie de l'eau en cours de parcours
   const [plonge, setPlonge] = useState(null); // { id, sens, siphon, titre, heure, sortieEstimee, nomSiphon }
   const equipes = etat.equipes || [];
@@ -3262,6 +3328,75 @@ const Equipes = ({
   const ficheOuverte = fiche && (fiche.nouvelle ? null : equipes.find(q => q.id === fiche.id));
   const qEntree = entree && equipes.find(q => q.id === entree.id);
   const qPoints = points && equipes.find(q => q.id === points);
+  // Point ajouté : pour toutes les équipes de ce secours, et si demandé pour les prochains secours (liste du poste)
+  const ajouterPoint = async () => {
+    try {
+      const {
+        texte,
+        pour,
+        feu,
+        garder
+      } = nouveauPoint;
+      await agir({
+        type: 'point-ajouter',
+        texte,
+        pour,
+        feu
+      });
+      if (garder) {
+        const t = await api.pointsType();
+        await api.enregistrerPointsType([...t.points, {
+          texte,
+          pour,
+          feu
+        }]);
+      }
+      setNouveauPoint(null);
+      montrer('Point ajouté à la check-liste');
+    } catch (e) {
+      montrer(e.message, 'erreur');
+    }
+  };
+  const retirerPoint = async x => {
+    if (!(await confirmer(`Retirer « ${x.texte} » de la check-liste de ce secours ?`, {
+      bouton: 'Retirer',
+      danger: true
+    }))) return;
+    try {
+      await agir({
+        type: 'point-retirer',
+        id: x.id
+      });
+      const t = await api.pointsType();
+      const meme = y => y.texte.toLowerCase() === x.texte.toLowerCase() && y.pour === x.pour;
+      if (t.points.some(meme) && (await confirmer(`Le retirer aussi pour les prochains secours ?`, {
+        bouton: 'Retirer aussi'
+      }))) {
+        await api.enregistrerPointsType(t.points.filter(y => !meme(y)));
+      }
+    } catch (e) {
+      montrer(e.message, 'erreur');
+    }
+  };
+  const LignePoint = ({
+    q,
+    x,
+    cle
+  }) => /*#__PURE__*/React.createElement("div", {
+    className: "point-ajoute"
+  }, /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: !!(q.verifs || {})[cle],
+    onChange: e => cocher(q, cle, e.target.checked)
+  }), " ", x.texte), x.feu && /*#__PURE__*/React.createElement(Badge, {
+    type: "ok"
+  }, "feu vert"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn discret petit",
+    title: "Retirer ce point de la check-liste",
+    "aria-label": `Retirer ${x.texte}`,
+    onClick: () => retirerPoint(x)
+  }, "\u2715"));
   const cocher = (q, cle, fait) => agir({
     type: 'equipe-verifier',
     id: q.id,
@@ -3337,7 +3472,8 @@ const Equipes = ({
       }).join(', ') || 'aucun matériel', m.lignes.length > 0 && !q.entree && m.lignes.some(l => !l.controle) ? ' · contrôle à faire' : ''));
     })), !q.entree && /*#__PURE__*/React.createElement(CheckListe, {
       liste: checkListe(etat, q, maintenant),
-      onCocher: verrouille ? null : () => setPoints(q.id)
+      onCocher: verrouille ? null : () => setPoints(q.id),
+      onBasculer: verrouille ? null : (cle, fait) => cocher(q, cle, fait)
     }), q.conclusion && /*#__PURE__*/React.createElement("p", {
       className: "discret-texte"
     }, "Conclusion : ", q.conclusion), /*#__PURE__*/React.createElement("div", {
@@ -3469,18 +3605,24 @@ const Equipes = ({
   })), /*#__PURE__*/React.createElement("p", {
     className: "aide"
   }, "L'alerte \xAB sans nouvelles \xBB s'\xE9teint. Si vous fixez un prochain appel, elle reprendra s'il n'arrive pas \xE0 temps. Avec la liaison, un appel de l'\xE9quipe not\xE9 au PC depuis un point phone fait le m\xEAme effet tout seul.")), qPoints && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe PL ${qPoints.numero} : points à cocher (facultatif)`,
-    onFermer: () => setPoints(null),
+    titre: `Équipe PL ${qPoints.numero} : points à cocher`,
+    onFermer: () => {
+      setPoints(null);
+      setNouveauPoint(null);
+    },
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
     }), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn principal",
-      onClick: () => setPoints(null)
+      onClick: () => {
+        setPoints(null);
+        setNouveauPoint(null);
+      }
     }, "Termin\xE9"))
   }, /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "\xC0 utiliser si vous le souhaitez : ces points ne changent pas le feu vert."), /*#__PURE__*/React.createElement("fieldset", {
+  }, "\xC0 utiliser si vous le souhaitez : ces points ne changent pas le feu vert, sauf ceux ajout\xE9s avec \xAB compte pour le feu vert \xBB."), /*#__PURE__*/React.createElement("fieldset", {
     className: "points-cocher"
   }, /*#__PURE__*/React.createElement("legend", null, "\xC9quipe"), POINTS_EQUIPE.map(([cle, texte]) => /*#__PURE__*/React.createElement("label", {
     key: cle
@@ -3488,7 +3630,12 @@ const Equipes = ({
     type: "checkbox",
     checked: !!(qPoints.verifs || {})[cle],
     onChange: e => cocher(qPoints, cle, e.target.checked)
-  }), " ", texte))), qPoints.membres.map(m => {
+  }), " ", texte)), (etat.pointsAjoutes || []).filter(x => x.pour === 'equipe').map(x => /*#__PURE__*/React.createElement(LignePoint, {
+    key: x.id,
+    q: qPoints,
+    x: x,
+    cle: x.id
+  }))), qPoints.membres.map(m => {
     const p = participant(m.participantId);
     return /*#__PURE__*/React.createElement("fieldset", {
       key: m.participantId,
@@ -3502,8 +3649,77 @@ const Equipes = ({
         checked: !!(qPoints.verifs || {})[cle],
         onChange: e => cocher(qPoints, cle, e.target.checked)
       }), " ", texte);
-    }));
-  })), sortEau && /*#__PURE__*/React.createElement(Fenetre, {
+    }), (etat.pointsAjoutes || []).filter(x => x.pour === 'plongeur').map(x => /*#__PURE__*/React.createElement(LignePoint, {
+      key: x.id,
+      q: qPoints,
+      x: x,
+      cle: `${m.participantId}:${x.id}`
+    })));
+  }), nouveauPoint ? /*#__PURE__*/React.createElement("fieldset", {
+    className: "points-cocher ajout-point"
+  }, /*#__PURE__*/React.createElement("legend", null, "Nouveau point"), /*#__PURE__*/React.createElement(Champ, {
+    label: "Point \xE0 v\xE9rifier"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    value: nouveauPoint.texte,
+    onChange: e => setNouveauPoint({
+      ...nouveauPoint,
+      texte: e.target.value
+    }),
+    placeholder: "ex. : Fil d'Ariane v\xE9rifi\xE9 jusqu'au S2"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "bascule",
+    role: "group",
+    "aria-label": "Pour qui"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": nouveauPoint.pour === 'equipe',
+    onClick: () => setNouveauPoint({
+      ...nouveauPoint,
+      pour: 'equipe'
+    })
+  }, "Pour l'\xE9quipe"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-pressed": nouveauPoint.pour === 'plongeur',
+    onClick: () => setNouveauPoint({
+      ...nouveauPoint,
+      pour: 'plongeur'
+    })
+  }, "Pour chaque plongeur")), /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: nouveauPoint.feu,
+    onChange: e => setNouveauPoint({
+      ...nouveauPoint,
+      feu: e.target.checked
+    })
+  }), " Compte pour le feu vert \xAB \xE9quipe pr\xEAte \xBB"), /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: nouveauPoint.garder,
+    onChange: e => setNouveauPoint({
+      ...nouveauPoint,
+      garder: e.target.checked
+    })
+  }), " Le garder aussi pour les prochains secours"), /*#__PURE__*/React.createElement("div", {
+    className: "boutons"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: () => setNouveauPoint(null)
+  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn principal",
+    disabled: !nouveauPoint.texte.trim(),
+    onClick: ajouterPoint
+  }, "Ajouter le point"))) : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: () => setNouveauPoint({
+      texte: '',
+      pour: 'equipe',
+      feu: false,
+      garder: true
+    })
+  }, "+ Ajouter un point \xE0 la check-liste")), sortEau && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Équipe PL ${equipes.find(q => q.id === sortEau.id).numero} : ${sortEau.titre.replace(/^⛰ /, '').replace(/^S/, 's')}`,
     onFermer: () => setSortEau(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
@@ -4244,7 +4460,7 @@ const Secours = ({
     return `${dateCourte(iso)} à ${heureCourte(iso)}`;
   };
   return /*#__PURE__*/React.createElement("div", {
-    className: "page"
+    className: 'page' + (s.exercice ? ' en-exercice' : '')
   }, /*#__PURE__*/React.createElement("div", {
     className: "page-entete"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, s.nom, s.commune && /*#__PURE__*/React.createElement("span", {
@@ -4259,7 +4475,9 @@ const Secours = ({
       commune: s.commune,
       gestionnaire: s.gestionnaire
     })
-  }, "modifier")), verrouille && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement(Badge, {
+  }, "modifier")), s.exercice && /*#__PURE__*/React.createElement("p", {
+    className: "marque-exercice"
+  }, "\uD83C\uDF93 EXERCICE"), verrouille && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement(Badge, {
     type: "clos"
   }, "\uD83D\uDD12 Cl\xF4tur\xE9 le ", dateCourte(s.cloture.le), " \xE0 ", heureCourte(s.cloture.le), " par ", s.cloture.par))), /*#__PURE__*/React.createElement("div", {
     className: "boutons non-imprime"
@@ -4302,7 +4520,7 @@ const Secours = ({
     onClick: cloturer
   }, "Cl\xF4turer"))), /*#__PURE__*/React.createElement("div", {
     className: "imprime-seulement entete-impression"
-  }, "SSF Plong\xE9e \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), (etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => /*#__PURE__*/React.createElement("div", {
+  }, "SSF Plong\xE9e", s.exercice ? ' — EXERCICE' : '', " \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), (etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => /*#__PURE__*/React.createElement("div", {
     key: q.id,
     className: "bandeau-retard non-imprime",
     role: "alert"
@@ -4430,23 +4648,61 @@ const Secours = ({
   }, "Remettre en place"))))))));
 };
 // ---- Accueil.jsx
-// Accueil : liste des secours de ce poste, nouveau secours, import, fichier des plongeurs
+// Accueil : liste des secours de ce poste (réels ou exercices selon le mode), nouveau secours, import,
+// suppression, fichier des plongeurs
 const Accueil = ({
   onOuvrir,
   onFichier,
   onCaissons,
   montrer,
-  version
+  version,
+  mode,
+  onChangerMode
 }) => {
   const [liste, setListe] = useState(null);
   const [nouveau, setNouveau] = useState(null);
   const champFichier = useRef(null);
+  const exercice = mode === 'exercice';
+  const charger = useCallback(() => api.listeSecours().then(setListe).catch(e => montrer(e.message, 'erreur')), [montrer]);
   useEffect(() => {
-    api.listeSecours().then(setListe).catch(e => montrer(e.message, 'erreur'));
-  }, [montrer]);
+    charger();
+  }, [charger]);
+
+  // Exercice : une confirmation. Secours réel : une confirmation, puis le nom de la cavité à taper.
+  const supprimer = async s => {
+    const nomS = `${s.nom}${s.commune ? ` (${s.commune})` : ''}`;
+    let confirmation = '';
+    if (s.exercice) {
+      if (!(await confirmer(`Supprimer l'exercice « ${nomS} » ?\nIl part dans la corbeille du dossier des données (récupérable à la main), avec ses sauvegardes.`, {
+        bouton: 'Supprimer',
+        danger: true
+      }))) return;
+    } else {
+      if (!(await confirmer(`⚠ Supprimer le SECOURS RÉEL « ${nomS} » du ${dateCourte(s.dateDebut)} ?\n${s.cloture ? 'Il est clôturé.' : 'Il n\'est PAS clôturé : il est peut-être encore en cours.'} Pensez à l'exporter avant : la main courante et les fiches sont des documents du secours.\nIl part dans la corbeille du dossier des données (récupérable à la main), avec ses sauvegardes.`, {
+        bouton: 'Continuer',
+        danger: true
+      }))) return;
+      confirmation = await demanderTexte(`Dernière vérification : tapez le nom de la cavité pour supprimer ce secours réel.\nNom attendu : ${s.nom}`, {
+        label: 'Nom de la cavité',
+        bouton: 'Supprimer définitivement',
+        danger: true
+      });
+      if (!confirmation) return;
+    }
+    try {
+      await api.supprimerSecours(s.id, confirmation);
+      montrer(`${s.exercice ? 'Exercice' : 'Secours'} « ${s.nom} » supprimé`);
+      charger();
+    } catch (e) {
+      montrer(e.message, 'erreur');
+    }
+  };
   const creer = async () => {
     try {
-      const etat = await api.creerSecours(nouveau);
+      const etat = await api.creerSecours({
+        ...nouveau,
+        exercice
+      });
       localStorage.setItem('ssf_plongee_gestionnaire', nouveau.gestionnaire);
       onOuvrir(etat.secours.id);
     } catch (e) {
@@ -4466,10 +4722,14 @@ const Accueil = ({
       montrer(err instanceof SyntaxError ? 'Ce fichier n\'est pas un export de SSF Plongée.' : err.message, 'erreur');
     }
   };
-  const ouverts = (liste || []).filter(s => !s.cloture);
-  const clos = (liste || []).filter(s => s.cloture);
-  const carte = s => /*#__PURE__*/React.createElement("button", {
+  const duMode = (liste || []).filter(s => !!s.exercice === exercice);
+  const autres = (liste || []).length - duMode.length;
+  const ouverts = duMode.filter(s => !s.cloture);
+  const clos = duMode.filter(s => s.cloture);
+  const carte = s => /*#__PURE__*/React.createElement("div", {
     key: s.id,
+    className: "carte-secours-cadre"
+  }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "carte-secours",
     onClick: () => onOuvrir(s.id)
@@ -4477,10 +4737,24 @@ const Accueil = ({
     className: "discret-texte"
   }, "du ", dateCourte(s.dateDebut), " \xB7 ", s.gestionnaire, " \xB7 ", s.nbParticipants, " pr\xE9sents \xB7 ", s.nbLignes, " lignes"), s.cloture && /*#__PURE__*/React.createElement(Badge, {
     type: "clos"
-  }, "cl\xF4tur\xE9"));
+  }, "cl\xF4tur\xE9")), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn discret petit supprimer-secours",
+    title: `Supprimer ${s.exercice ? 'cet exercice' : 'ce secours'}`,
+    "aria-label": `Supprimer ${s.nom}`,
+    onClick: () => supprimer(s)
+  }, "\uD83D\uDDD1"));
   return /*#__PURE__*/React.createElement("div", {
     className: "page"
   }, /*#__PURE__*/React.createElement("div", {
+    className: `bandeau-mode ${mode}`
+  }, exercice ? '🎓 EXERCICE' : '🚨 OPÉRATIONNEL — secours réels', /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: onChangerMode
+  }, "Changer")), /*#__PURE__*/React.createElement("div", {
     className: "page-entete"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "\uD83E\uDD3F SSF Plong\xE9e"), /*#__PURE__*/React.createElement("p", {
     className: "aide"
@@ -4513,14 +4787,16 @@ const Accueil = ({
       dateDebut: new Date().toISOString().slice(0, 10),
       gestionnaire: localStorage.getItem('ssf_plongee_gestionnaire') || ''
     })
-  }, "+ Nouveau secours"))), liste && liste.length === 0 && /*#__PURE__*/React.createElement("p", {
+  }, exercice ? '+ Nouvel exercice' : '+ Nouveau secours'))), liste && duMode.length === 0 && /*#__PURE__*/React.createElement("p", {
     className: "vide"
-  }, "Aucun secours sur ce poste. Commencez par \xAB + Nouveau secours \xBB."), ouverts.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "En cours"), /*#__PURE__*/React.createElement("div", {
+  }, exercice ? 'Aucun exercice sur ce poste. Commencez par « + Nouvel exercice ».' : 'Aucun secours sur ce poste. Commencez par « + Nouveau secours ».'), ouverts.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "En cours"), /*#__PURE__*/React.createElement("div", {
     className: "cartes"
   }, ouverts.map(carte))), clos.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Cl\xF4tur\xE9s"), /*#__PURE__*/React.createElement("div", {
     className: "cartes"
-  }, clos.map(carte))), nouveau && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: "Nouveau secours",
+  }, clos.map(carte))), autres > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, autres, " ", exercice ? `secours réel${autres > 1 ? 's' : ''}` : `exercice${autres > 1 ? 's' : ''}`, " aussi sur ce poste : bouton \xAB Changer \xBB en haut."), nouveau && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: exercice ? 'Nouvel exercice' : 'Nouveau secours (réel)',
     onFermer: () => setNouveau(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
@@ -4533,7 +4809,9 @@ const Accueil = ({
       className: "btn principal",
       onClick: creer
     }, "Ouvrir le poste plong\xE9e"))
-  }, /*#__PURE__*/React.createElement(Champ, {
+  }, exercice && /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "\uD83C\uDF93 Exercice : il sera marqu\xE9 EXERCICE partout, et rang\xE9 \xE0 part des secours r\xE9els."), /*#__PURE__*/React.createElement(Champ, {
     label: "Cavit\xE9"
   }, /*#__PURE__*/React.createElement("input", {
     autoFocus: true,
@@ -4600,7 +4878,33 @@ const BandeauMiseAJour = () => {
   }, "Installer et red\xE9marrer")));
 };
 
-// Écran principal : accueil, fichier des plongeurs ou secours ouvert
+// Au lancement du programme : secours réels (opérationnel) ou exercices
+const ChoixMode = ({
+  onChoisir,
+  version
+}) => /*#__PURE__*/React.createElement("div", {
+  className: "page choix-mode"
+}, /*#__PURE__*/React.createElement("h1", null, "\uD83E\uDD3F SSF Plong\xE9e"), /*#__PURE__*/React.createElement("p", {
+  className: "aide"
+}, "Version ", version, ". Que voulez-vous ouvrir ?"), /*#__PURE__*/React.createElement("div", {
+  className: "choix-mode-boutons"
+}, /*#__PURE__*/React.createElement("button", {
+  type: "button",
+  className: "mode-bouton operationnel",
+  onClick: () => onChoisir('operationnel')
+}, /*#__PURE__*/React.createElement("span", {
+  className: "mode-icone"
+}, "\uD83D\uDEA8"), /*#__PURE__*/React.createElement("strong", null, "Op\xE9rationnel"), /*#__PURE__*/React.createElement("span", null, "Secours r\xE9els")), /*#__PURE__*/React.createElement("button", {
+  type: "button",
+  className: "mode-bouton exercice",
+  onClick: () => onChoisir('exercice')
+}, /*#__PURE__*/React.createElement("span", {
+  className: "mode-icone"
+}, "\uD83C\uDF93"), /*#__PURE__*/React.createElement("strong", null, "Exercice"), /*#__PURE__*/React.createElement("span", null, "Entra\xEEnements, formations, essais"))), /*#__PURE__*/React.createElement("p", {
+  className: "aide"
+}, "Le fichier des plongeurs et l'annuaire des caissons sont communs aux deux."));
+
+// Écran principal : choix du mode, accueil, fichier des plongeurs ou secours ouvert
 const App = () => {
   const [vue, setVue] = useState(() => {
     const dernier = sessionStorage.getItem('ssf_plongee_vue');
@@ -4609,6 +4913,12 @@ const App = () => {
     };
   });
   const [version, setVersion] = useState('');
+  // Mode choisi à chaque lancement (gardé si la fenêtre est seulement rechargée)
+  const [mode, setMode] = useState(() => sessionStorage.getItem('ssf_plongee_mode'));
+  const choisirMode = useCallback(m => {
+    if (m) sessionStorage.setItem('ssf_plongee_mode', m);else sessionStorage.removeItem('ssf_plongee_mode');
+    setMode(m);
+  }, []);
   const [message, montrer] = useMessage();
   useEffect(() => {
     sessionStorage.setItem('ssf_plongee_vue', JSON.stringify(vue));
@@ -4623,9 +4933,19 @@ const App = () => {
   const accueil = useCallback(() => setVue({
     page: 'accueil'
   }), []);
-  return /*#__PURE__*/React.createElement(React.Fragment, null, vue.page === 'accueil' && /*#__PURE__*/React.createElement(Accueil, {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, !mode && /*#__PURE__*/React.createElement(ChoixMode, {
+    version: version,
+    onChoisir: m => {
+      choisirMode(m);
+      setVue({
+        page: 'accueil'
+      });
+    }
+  }), mode && vue.page === 'accueil' && /*#__PURE__*/React.createElement(Accueil, {
     version: version,
     montrer: montrer,
+    mode: mode,
+    onChangerMode: () => choisirMode(null),
     onOuvrir: id => setVue({
       page: 'secours',
       id
@@ -4636,13 +4956,13 @@ const App = () => {
     onCaissons: () => setVue({
       page: 'caissons'
     })
-  }), vue.page === 'caissons' && /*#__PURE__*/React.createElement(Caissons, {
+  }), mode && vue.page === 'caissons' && /*#__PURE__*/React.createElement(Caissons, {
     montrer: montrer,
     onRetour: accueil
-  }), vue.page === 'fichier' && /*#__PURE__*/React.createElement(FichierPlongeurs, {
+  }), mode && vue.page === 'fichier' && /*#__PURE__*/React.createElement(FichierPlongeurs, {
     montrer: montrer,
     onRetour: accueil
-  }), vue.page === 'secours' && /*#__PURE__*/React.createElement(Secours, {
+  }), mode && vue.page === 'secours' && /*#__PURE__*/React.createElement(Secours, {
     key: vue.id,
     id: vue.id,
     montrer: montrer,

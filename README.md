@@ -83,6 +83,13 @@ Aucun calcul de décompression.
 - « Main courante plongée » devient « Main courante ».
 - Un secours avec une équipe en plongée ou dans l'exondé s'ouvre sur les équipes ; sinon sur les plongeurs et porteurs.
 
+## Opérationnel ou exercice, suppressions, points de check-liste ajoutés (19/12/2026)
+
+- Au lancement, choix **Opérationnel** (secours réels) ou **Exercice** (`sessionStorage` `ssf_plongee_mode`, redemandé à chaque lancement). L'accueil ne montre que les secours du mode choisi, bandeau du mode et bouton « Changer ». `secours.exercice` (absent = réel) ; un exercice est marqué « 🎓 EXERCICE » (page, impression, ligne d'ouverture de la main courante).
+- Suppression d'un secours (`DELETE /api/secours/:id`) : exercice après une confirmation ; secours réel après une mise en garde puis le nom de la cavité tapé (vérifié aussi par le serveur, sans accents ni casse). Refusée pour le secours relié au PC. Le dossier part dans `corbeille/<id>-<date>` des données.
+- Fichier des plongeurs : 🗑 par ligne ; « Vider le fichier » après confirmation puis SUPPRIMER tapé (`DELETE /api/plongeurs`), copie `fichier-plongeurs-vide-le-<date>.json` gardée.
+- Check-liste : « + Ajouter un point » (fenêtre Points à cocher), pour l'équipe ou chaque plongeur, « compte pour le feu vert » facultatif (coché alors directement dans la liste). Gardé dans `pointsAjoutes` du secours (actions `point-ajouter`, `point-retirer`, clés `A1` / `P2:A1` dans `verifs`) ; « garder pour les prochains secours » l'écrit dans `points-type.json` du poste, repris à la création d'un secours.
+
 ## Matériel commun et caissons (lot 6)
 
 - Onglet « 🧰 Matériel » (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire, modifiables sur place. La **liste type** (la malle plongée) est gardée sur le poste (`materiel-type.json`) : « 📤 Enregistrer comme liste type », puis « 📥 Reprendre la liste type » dans un autre secours (sans doublon).

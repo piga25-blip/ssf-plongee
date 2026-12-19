@@ -87,7 +87,16 @@ const identifiantSecours = (dateDebut, nom) => {
     return base || 'secours';
 };
 
-const etatInitial = ({ id, nom, commune, dateDebut, gestionnaire }, maintenant) => {
+// Point ajouté à la check-liste de départ par l'utilisateur : { texte, pour: 'equipe' | 'plongeur', feu }
+// (feu : compte pour le feu vert « équipe prête »)
+const nettoyerPoint = (x) => {
+    const texte = texteNet(x && x.texte).replace(/\s+/g, ' ').slice(0, 160);
+    if (!texte) throw refus('Écrivez le point à vérifier.');
+    return { texte, pour: x.pour === 'plongeur' ? 'plongeur' : 'equipe', feu: !!x.feu };
+};
+
+// exercice : secours d'exercice (sinon secours réel) ; points : points ajoutés à la check-liste, repris du poste
+const etatInitial = ({ id, nom, commune, dateDebut, gestionnaire, exercice, points }, maintenant) => {
     if (!texteNet(nom)) throw refus('Le nom de la cavité est obligatoire.');
     if (!texteNet(gestionnaire)) throw refus('Le nom du gestionnaire plongée est obligatoire.');
     const debut = texteNet(dateDebut) || maintenant.slice(0, 10);
@@ -95,7 +104,7 @@ const etatInitial = ({ id, nom, commune, dateDebut, gestionnaire }, maintenant) 
         secours: {
             id: id || identifiantSecours(debut, nom),
             nom: texteNet(nom), commune: texteNet(commune), dateDebut: debut,
-            gestionnaire: texteNet(gestionnaire), creeLe: maintenant, cloture: null,
+            gestionnaire: texteNet(gestionnaire), creeLe: maintenant, cloture: null, exercice: !!exercice,
         },
         participants: [],
         mainCourante: { lignes: [], prochain: 1 },
@@ -104,8 +113,12 @@ const etatInitial = ({ id, nom, commune, dateDebut, gestionnaire }, maintenant) 
         charges: [], prochainCharge: 1,
         equipes: [], prochainEquipe: 1,
         fabrications: [], prochainFabrication: 1,
+        pointsAjoutes: [], prochainPoint: 1,
     };
-    return ecrireMC(etat, maintenant, 'Divers', `Ouverture du poste plongée par ${etat.secours.gestionnaire}`);
+    (Array.isArray(points) ? points : []).forEach(x => {
+        try { etat.pointsAjoutes.push({ ...nettoyerPoint(x), id: `A${etat.prochainPoint}` }); etat.prochainPoint += 1; } catch (e) { /* point vide ignoré */ }
+    });
+    return ecrireMC(etat, maintenant, 'Divers', `Ouverture du poste plongée${etat.secours.exercice ? ' (EXERCICE)' : ''} par ${etat.secours.gestionnaire}`);
 };
 
 // Ajoute une ligne de main courante (renvoie un nouvel état)
@@ -178,7 +191,7 @@ const migrerEtapes = (q) => {
 const completerEtat = (etat) => {
     const complet = {
         blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1, equipes: [], prochainEquipe: 1,
-        materiel: [], prochainMateriel: 1, siphons: {},
+        materiel: [], prochainMateriel: 1, siphons: {}, pointsAjoutes: [], prochainPoint: 1,
         ...etat,
     };
     return { ...complet, equipes: complet.equipes.map(migrerEtapes) };
@@ -822,10 +835,21 @@ const appliquer = (etatRecu, action, maintenant) => {
             const q = trouverEquipe(etat, action.id);
             if (q.entree) throw refus(`L'équipe PL ${q.numero} est déjà partie.`);
             const cle = String(action.cle || '');
-            if (!/^([a-z-]+|P\d+:[a-z-]+)$/.test(cle)) throw refus('Point de la check-liste inconnu.');
+            if (!/^([a-z-]+|A\d+|P\d+:([a-z-]+|A\d+))$/.test(cle)) throw refus('Point de la check-liste inconnu.');
             const verifs = { ...(q.verifs || {}) };
             if (action.fait) verifs[cle] = maintenant; else delete verifs[cle];
             return remplacerEquipe(etat, { ...q, verifs });
+        }
+
+        // Point ajouté à la check-liste de départ, pour toutes les équipes du secours (sans ligne de main courante)
+        case 'point-ajouter': {
+            const point = { ...nettoyerPoint(action), id: `A${etat.prochainPoint}` };
+            if (etat.pointsAjoutes.some(x => x.texte.toLowerCase() === point.texte.toLowerCase() && x.pour === point.pour)) throw refus('Ce point est déjà dans la check-liste.');
+            return { ...etat, pointsAjoutes: [...etat.pointsAjoutes, point], prochainPoint: etat.prochainPoint + 1 };
+        }
+        case 'point-retirer': {
+            if (!etat.pointsAjoutes.some(x => x.id === action.id)) throw refus('Ce point n\'est plus dans la check-liste.');
+            return { ...etat, pointsAjoutes: etat.pointsAjoutes.filter(x => x.id !== action.id) };
         }
 
         case 'equipe-modifier': {
@@ -994,5 +1018,5 @@ const appliquer = (etatRecu, action, maintenant) => {
 
 module.exports = {
     CATEGORIES, CATEGORIES_POUR_LE_PC, ROLES, FICHE_VIDE, ETATS_BLOC, ETAPES_090,
-    etatInitial, appliquer, completerEtat, positionEquipe, nomSiphon, blocUtilisable, nomMelange, chargeDuBloc, etapeCharge, equipeDuBloc, equipeDuParticipant, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
+    etatInitial, appliquer, completerEtat, nettoyerPoint, positionEquipe, nomSiphon, blocUtilisable, nomMelange, chargeDuBloc, etapeCharge, equipeDuBloc, equipeDuParticipant, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
 };

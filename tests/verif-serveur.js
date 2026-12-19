@@ -61,6 +61,31 @@ const { demarrerServeur } = require('../serveur/serveur');
             assert.strictEqual((await appel('POST', 'api/secours/importer', { autre: 1 })).code, 400);
         });
 
+        await ok('suppression : exercice, secours réel avec le nom de la cavité, fichier vidé avec copie gardée', async () => {
+            const ex = (await appel('POST', 'api/secours', { nom: 'Exo', gestionnaire: 'Jean', dateDebut: '2026-12-19', exercice: true })).donnees.secours;
+            assert.strictEqual(ex.exercice, true);
+            assert.strictEqual((await appel('DELETE', `api/secours/${ex.id}`, {})).code, 200);
+            assert.strictEqual((await appel('GET', `api/secours/${ex.id}`)).code, 400);
+            assert.ok(fs.readdirSync(path.join(racine, 'corbeille')).some(d => d.startsWith(ex.id)));
+            const reel = (await appel('POST', 'api/secours', { nom: 'Gouffre de Poudrey', gestionnaire: 'Jean', dateDebut: '2026-12-19' })).donnees.secours;
+            const r = await appel('DELETE', `api/secours/${reel.id}`, { confirmation: 'Poudrey' });
+            assert.strictEqual(r.code, 400);
+            assert.ok(r.donnees.erreur.includes('Gouffre de Poudrey'));
+            assert.strictEqual((await appel('DELETE', `api/secours/${reel.id}`, { confirmation: ' gouffre  de poudrey ' })).code, 200);
+            await appel('POST', 'api/plongeurs', { fiche: { nom: 'Durand' } });
+            assert.strictEqual((await appel('DELETE', 'api/plongeurs', { confirmation: 'oui' })).code, 400);
+            const v = await appel('DELETE', 'api/plongeurs', { confirmation: 'SUPPRIMER' });
+            assert.ok(fs.existsSync(path.join(racine, v.donnees.copie)));
+            assert.strictEqual((await appel('GET', 'api/plongeurs')).donnees.plongeurs.length, 0);
+        });
+
+        await ok('points de check-liste du poste repris par un nouveau secours', async () => {
+            const t = await appel('POST', 'api/points-type', { points: [{ texte: 'Topo à jour', pour: 'equipe' }, { texte: 'topo à jour', pour: 'equipe' }, { texte: '' }] });
+            assert.deepStrictEqual(t.donnees.points, [{ texte: 'Topo à jour', pour: 'equipe', feu: false }]);
+            const s = (await appel('POST', 'api/secours', { nom: 'Avec points', gestionnaire: 'Jean' })).donnees;
+            assert.deepStrictEqual(s.pointsAjoutes, [{ texte: 'Topo à jour', pour: 'equipe', feu: false, id: 'A1' }]);
+        });
+
         await ok('adresse inconnue', async () => {
             assert.strictEqual((await appel('GET', 'api/rien')).code, 404);
             assert.strictEqual((await appel('GET', 'api/secours/absent')).code, 400);

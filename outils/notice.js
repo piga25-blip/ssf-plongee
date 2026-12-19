@@ -76,8 +76,10 @@ const contenu = [
     p('Les données restent sur le poste, dans le dossier %APPDATA%\\SSF Plongée\\donnees : le fichier permanent des plongeurs, un dossier par secours (avec ses sauvegardes), l\'annuaire des caissons et la liste type du matériel. Les données médicales (certificat, personne à prévenir) ne quittent jamais le poste et ne sont jamais envoyées au PC.'),
 
     h1('3. L\'accueil'),
+    p('Au lancement, le programme demande ce que l\'on ouvre : **🚨 Opérationnel** (secours réels) ou **🎓 Exercice** (entraînements, formations, essais). Les deux sont rangés à part ; un bandeau en haut de l\'accueil rappelle le mode, et **Changer** permet de passer de l\'un à l\'autre. Un exercice est marqué **🎓 EXERCICE** sur toutes ses pages, ses impressions et dans sa main courante. Le fichier des plongeurs et l\'annuaire des caissons sont communs aux deux.'),
     ...image('05-accueil.png', 'L\'accueil : secours en cours, fichier des plongeurs, caissons'),
-    puce('**+ Nouveau secours** : nom de la cavité, commune, date et nom du gestionnaire plongée.'),
+    puce('**+ Nouveau secours** (ou **+ Nouvel exercice**) : nom de la cavité, commune, date et nom du gestionnaire plongée.'),
+    puce('**🗑** sur la carte d\'un secours : le supprimer. Un exercice demande une confirmation. Un secours réel en demande deux : une mise en garde (clôturé ou non, penser à l\'exporter), puis le **nom de la cavité à taper**. Un secours relié au PC ne peut pas être supprimé : arrêtez d\'abord la liaison. Le secours supprimé part dans le dossier **corbeille** des données : rien n\'est effacé du disque, il se récupère à la main.'),
     puce('**Fichier des plongeurs** : les fiches gardées d\'un secours à l\'autre (voir chapitre 4).'),
     puce('**Caissons hyperbares** : l\'annuaire SSF 079 (voir chapitre 10).'),
     puce('**Importer un secours** : reprendre un secours exporté depuis un autre poste.'),
@@ -89,6 +91,7 @@ const contenu = [
     ...image('02-fichier-plongeurs.png', 'Le fichier des plongeurs'),
     ...image('01-fiche-plongeur.png', 'La fiche d\'un plongeur'),
     p('Un certificat médical de plus d\'un an est signalé en rouge dans le secours.'),
+    p('**🗑** au bout d\'une ligne retire ce plongeur du fichier (après confirmation). **🗑 Vider le fichier** retire tout le monde : une confirmation, puis le mot **SUPPRIMER** à taper. Une copie du fichier d\'avant est gardée dans le dossier des données. Les secours gardent toujours les fiches de leurs participants.'),
 
     h1('5. Plongeurs et porteurs du secours'),
     p('Onglet **🤿 Plongeurs et porteurs** : la liste des personnes présentes au poste plongée, avec leur rôle, leurs qualifications, leur certificat, l\'heure d\'arrivée et l\'**intervalle de surface** (depuis la dernière sortie de l\'eau enregistrée).'),
@@ -130,6 +133,7 @@ const contenu = [
     h2('Check-liste de départ'),
     p('Tant que l\'équipe est préparée, sa carte montre une check-liste : pour l\'équipe (au moins un plongeur, un chef d\'équipe et un seul, objectif renseigné) et pour chaque plongeur (bouteille ou kit, blocs analysés et validés, contrôle du matériel fait). Chaque point fait est rayé. Quand tout est fait, le feu passe au vert : **🟢 Équipe prête pour le départ**. Le feu est une aide.'),
     p('Sous la liste, « À regarder » rappelle, sans changer le feu, un temps estimé supérieur à l\'autonomie (s\'ils sont renseignés) ou une sortie de l\'eau récente. Le bouton **☑ Points à cocher (facultatif)** ouvre des points à cocher à la main si on le souhaite : briefing, communications, consignes au PC, porteurs, équipement personnel, plongeur apte ce jour.'),
+    p('On n\'est pas limité à cette liste : **+ Ajouter un point à la check-liste** (dans la même fenêtre) ajoute votre propre contrôle, pour l\'équipe ou pour chaque plongeur. Coché **« Compte pour le feu vert »**, il s\'ajoute aux points vérifiés : le feu reste orange tant qu\'il n\'est pas coché, directement dans la liste. Le point vaut pour toutes les équipes du secours ; avec **« Le garder aussi pour les prochains secours »**, chaque nouveau secours le reprend. **✕** le retire.'),
     h2('Parcours siphon par siphon'),
     p('La carte de l\'équipe montre son parcours (Départ ═ S1 ═ exondé ═ S2 …) et l\'endroit où elle se trouve. Seuls les boutons possibles à ce moment sont proposés : **🤿 Plonge le S1 (aller)** pour partir ; dans un siphon à l\'aller, **⛰ Sort de l\'eau après le S1** ou, en demi-tour, **🏁 Ressort au départ** ; dans l\'exondé, **🤿 Replonge le S1 (retour)** ou **🤿 Plonge le S2 (aller)** ; au retour, **⛰ Ressort entre le S1 et le S2**, puis **🏁 Ressort au départ (fin de plongée)**.'),
     p('Chaque plongée a sa fin estimée. Chaque sortie dans l\'exondé démarre l\'intervalle de surface des plongeurs et peut fixer l\'**heure limite du premier appel** (laissez le temps d\'installer la communication) : passé cette heure sans appel, l\'équipe est signalée **« sans nouvelles »**. Avec la liaison, le dernier appel de l\'équipe depuis un point phone, noté au PC, s\'affiche sur sa carte et éteint l\'alerte. Sinon, quand on a des nouvelles de l\'équipe, on clique **📞 Nouvelles reçues** : l\'alerte s\'éteint, et on peut fixer l\'heure du prochain appel attendu.'),

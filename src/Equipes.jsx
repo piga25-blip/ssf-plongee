@@ -62,12 +62,18 @@ const POINTS_EQUIPE = [['briefing', 'Briefing fait (objectif, consignes, conduit
     ['consignes-pc', 'Heure limite et consignes de retour annoncées au PC'], ['porteurs', 'Porteurs prévus pour le matériel']];
 const POINTS_PLONGEUR = [['equipement', 'Équipement personnel vérifié (combinaison, éclairages, ordinateur ou tables)'], ['apte', 'Apte et en forme ce jour']];
 // Points vérifiés par l'application (le feu vert en dépend) et informations à regarder (sans effet sur le feu)
+// Points ajoutés par l'utilisateur (etat.pointsAjoutes) : ceux « feu vert » s'ajoutent aux points vérifiés,
+// cochés à la main (cle : 'A3' pour l'équipe, 'P2:A3' pour un plongeur)
+const pointsAjoutes = (etat, pour, feu) => (etat.pointsAjoutes || []).filter(x => x.pour === pour && !!x.feu === feu);
 const checkListe = (etat, q, maintenant) => {
     const chefs = q.membres.filter(m => m.role === 'chef').length;
+    const verifs = q.verifs || {};
+    const manuel = (x, cle) => ({ texte: x.texte, fait: !!verifs[cle], cle });
     const equipe = [
         { texte: 'Au moins un plongeur', fait: q.membres.length > 0 },
         { texte: 'Un chef d\'équipe, et un seul', fait: chefs === 1 },
         { texte: 'Objectif renseigné', fait: !!(q.objectif || '').trim() },
+        ...pointsAjoutes(etat, 'equipe', true).map(x => manuel(x, x.id)),
     ];
     const infos = [];
     const plongeurs = q.membres.map(m => {
@@ -81,15 +87,19 @@ const checkListe = (etat, q, maintenant) => {
             { texte: 'Bouteille ou kit', fait: m.lignes.length > 0 },
             { texte: blocs.length ? `Bloc${blocs.length > 1 ? 's' : ''} analysé${blocs.length > 1 ? 's' : ''} et validé${blocs.length > 1 ? 's' : ''}${pasPrets.length ? ` (manque : ${pasPrets.map(b => b.numero).join(', ')})` : ''}` : 'Blocs analysés et validés', fait: m.lignes.length > 0 && pasPrets.length === 0 },
             { texte: 'Contrôle du matériel fait', fait: m.lignes.length > 0 && m.lignes.every(l => l.controle) },
+            ...pointsAjoutes(etat, 'plongeur', true).map(x => manuel(x, `${m.participantId}:${x.id}`)),
         ] };
     });
     const tous = [...equipe, ...plongeurs.flatMap(p => p.points)];
-    const cles = [...POINTS_EQUIPE.map(([c]) => c), ...q.membres.flatMap(m => POINTS_PLONGEUR.map(([c]) => `${m.participantId}:${c}`))];
-    const coches = cles.filter(c => (q.verifs || {})[c]).length;
+    const cles = [...POINTS_EQUIPE.map(([c]) => c), ...pointsAjoutes(etat, 'equipe', false).map(x => x.id),
+        ...q.membres.flatMap(m => [...POINTS_PLONGEUR.map(([c]) => c), ...pointsAjoutes(etat, 'plongeur', false).map(x => x.id)].map(c => `${m.participantId}:${c}`))];
+    const coches = cles.filter(c => verifs[c]).length;
     return { equipe, plongeurs, infos, faits: tous.filter(x => x.fait).length, total: tous.length, pret: tous.every(x => x.fait), coches, cles: cles.length };
 };
-const PointListe = ({ point }) => <li className={point.fait ? 'fait' : ''}>{point.fait ? '✓' : '○'} {point.texte}</li>;
-const CheckListe = ({ liste, onCocher }) => (
+const PointListe = ({ point, onBasculer }) => (point.cle && onBasculer
+    ? <li className={'manuel' + (point.fait ? ' fait' : '')}><label><input type="checkbox" checked={point.fait} onChange={e => onBasculer(point.cle, e.target.checked)} /> {point.texte}</label></li>
+    : <li className={point.fait ? 'fait' : ''}>{point.fait ? '✓' : '○'} {point.texte}</li>);
+const CheckListe = ({ liste, onCocher, onBasculer }) => (
     <div className={'check-liste' + (liste.pret ? ' prete' : '')}>
         <div className="feu" role="status">
             {liste.pret ? '🟢 Équipe prête pour le départ' : `🟠 ${liste.total - liste.faits} point${liste.total - liste.faits > 1 ? 's' : ''} restant${liste.total - liste.faits > 1 ? 's' : ''}`}
@@ -98,8 +108,8 @@ const CheckListe = ({ liste, onCocher }) => (
             {onCocher && <button type="button" className="btn discret petit" onClick={onCocher}>☑ Points à cocher (facultatif){liste.coches ? ` · ${liste.coches} / ${liste.cles}` : ''}</button>}
         </div>
         <div className="check-colonnes">
-            <div><strong>Équipe</strong><ul>{liste.equipe.map(x => <PointListe key={x.texte} point={x} />)}</ul></div>
-            {liste.plongeurs.map(p => <div key={p.id}><strong>{p.nom}</strong><ul>{p.points.map(x => <PointListe key={x.texte} point={x} />)}</ul></div>)}
+            <div><strong>Équipe</strong><ul>{liste.equipe.map(x => <PointListe key={x.cle || x.texte} point={x} onBasculer={onBasculer} />)}</ul></div>
+            {liste.plongeurs.map(p => <div key={p.id}><strong>{p.nom}</strong><ul>{p.points.map(x => <PointListe key={x.cle || x.texte} point={x} onBasculer={onBasculer} />)}</ul></div>)}
         </div>
         {liste.infos.length > 0 && <p className="discret-texte">À regarder : {liste.infos.join(' · ')}</p>}
     </div>
@@ -254,6 +264,7 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
     const [sortie, setSortie] = useState(null);   // { id, heure, conclusion }
     const [nouvelles, setNouvelles] = useState(null); // { id, heure, texte, prochainAvant }
     const [points, setPoints] = useState(null);     // id de l'équipe dont on coche les points facultatifs
+    const [nouveauPoint, setNouveauPoint] = useState(null); // { texte, pour, feu, garder } : point ajouté à la check-liste
     const [sortEau, setSortEau] = useState(null);   // { id, cote, titre, heure, contactAvant } : sortie de l'eau en cours de parcours
     const [plonge, setPlonge] = useState(null);     // { id, sens, siphon, titre, heure, sortieEstimee, nomSiphon }
     const equipes = etat.equipes || [];
@@ -330,6 +341,37 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
     const ficheOuverte = fiche && (fiche.nouvelle ? null : equipes.find(q => q.id === fiche.id));
     const qEntree = entree && equipes.find(q => q.id === entree.id);
     const qPoints = points && equipes.find(q => q.id === points);
+    // Point ajouté : pour toutes les équipes de ce secours, et si demandé pour les prochains secours (liste du poste)
+    const ajouterPoint = async () => {
+        try {
+            const { texte, pour, feu, garder } = nouveauPoint;
+            await agir({ type: 'point-ajouter', texte, pour, feu });
+            if (garder) {
+                const t = await api.pointsType();
+                await api.enregistrerPointsType([...t.points, { texte, pour, feu }]);
+            }
+            setNouveauPoint(null);
+            montrer('Point ajouté à la check-liste');
+        } catch (e) { montrer(e.message, 'erreur'); }
+    };
+    const retirerPoint = async (x) => {
+        if (!(await confirmer(`Retirer « ${x.texte} » de la check-liste de ce secours ?`, { bouton: 'Retirer', danger: true }))) return;
+        try {
+            await agir({ type: 'point-retirer', id: x.id });
+            const t = await api.pointsType();
+            const meme = (y) => y.texte.toLowerCase() === x.texte.toLowerCase() && y.pour === x.pour;
+            if (t.points.some(meme) && await confirmer(`Le retirer aussi pour les prochains secours ?`, { bouton: 'Retirer aussi' })) {
+                await api.enregistrerPointsType(t.points.filter(y => !meme(y)));
+            }
+        } catch (e) { montrer(e.message, 'erreur'); }
+    };
+    const LignePoint = ({ q, x, cle }) => (
+        <div className="point-ajoute">
+            <label><input type="checkbox" checked={!!(q.verifs || {})[cle]} onChange={e => cocher(q, cle, e.target.checked)} /> {x.texte}</label>
+            {x.feu && <Badge type="ok">feu vert</Badge>}
+            <button type="button" className="btn discret petit" title="Retirer ce point de la check-liste" aria-label={`Retirer ${x.texte}`} onClick={() => retirerPoint(x)}>✕</button>
+        </div>
+    );
     const cocher = (q, cle, fait) => agir({ type: 'equipe-verifier', id: q.id, cle, fait }).catch(e => montrer(e.message, 'erreur'));
 
     return (
@@ -385,7 +427,7 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
                                         );
                                     })}
                                 </ul>
-                                {!q.entree && <CheckListe liste={checkListe(etat, q, maintenant)} onCocher={verrouille ? null : () => setPoints(q.id)} />}
+                                {!q.entree && <CheckListe liste={checkListe(etat, q, maintenant)} onCocher={verrouille ? null : () => setPoints(q.id)} onBasculer={verrouille ? null : (cle, fait) => cocher(q, cle, fait)} />}
                                 {q.conclusion && <p className="discret-texte">Conclusion : {q.conclusion}</p>}
                                 <div className="boutons non-imprime">
                                     <button type="button" className="btn petit" onClick={() => setFiche({ id: q.id })}>Fiche 087</button>
@@ -430,13 +472,14 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
                 </Fenetre>
             )}
             {qPoints && (
-                <Fenetre titre={`Équipe PL ${qPoints.numero} : points à cocher (facultatif)`} onFermer={() => setPoints(null)}
-                    pied={<><span className="espace" /><button type="button" className="btn principal" onClick={() => setPoints(null)}>Terminé</button></>}>
-                    <p className="aide">À utiliser si vous le souhaitez : ces points ne changent pas le feu vert.</p>
+                <Fenetre titre={`Équipe PL ${qPoints.numero} : points à cocher`} onFermer={() => { setPoints(null); setNouveauPoint(null); }}
+                    pied={<><span className="espace" /><button type="button" className="btn principal" onClick={() => { setPoints(null); setNouveauPoint(null); }}>Terminé</button></>}>
+                    <p className="aide">À utiliser si vous le souhaitez : ces points ne changent pas le feu vert, sauf ceux ajoutés avec « compte pour le feu vert ».</p>
                     <fieldset className="points-cocher"><legend>Équipe</legend>
                         {POINTS_EQUIPE.map(([cle, texte]) => (
                             <label key={cle}><input type="checkbox" checked={!!(qPoints.verifs || {})[cle]} onChange={e => cocher(qPoints, cle, e.target.checked)} /> {texte}</label>
                         ))}
+                        {(etat.pointsAjoutes || []).filter(x => x.pour === 'equipe').map(x => <LignePoint key={x.id} q={qPoints} x={x} cle={x.id} />)}
                     </fieldset>
                     {qPoints.membres.map(m => {
                         const p = participant(m.participantId);
@@ -445,9 +488,27 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
                                 {POINTS_PLONGEUR.map(([c, texte]) => { const cle = `${m.participantId}:${c}`; return (
                                     <label key={cle}><input type="checkbox" checked={!!(qPoints.verifs || {})[cle]} onChange={e => cocher(qPoints, cle, e.target.checked)} /> {texte}</label>
                                 ); })}
+                                {(etat.pointsAjoutes || []).filter(x => x.pour === 'plongeur').map(x => <LignePoint key={x.id} q={qPoints} x={x} cle={`${m.participantId}:${x.id}`} />)}
                             </fieldset>
                         );
                     })}
+                    {nouveauPoint ? (
+                        <fieldset className="points-cocher ajout-point"><legend>Nouveau point</legend>
+                            <Champ label="Point à vérifier"><input autoFocus value={nouveauPoint.texte} onChange={e => setNouveauPoint({ ...nouveauPoint, texte: e.target.value })} placeholder="ex. : Fil d'Ariane vérifié jusqu'au S2" /></Champ>
+                            <div className="bascule" role="group" aria-label="Pour qui">
+                                <button type="button" aria-pressed={nouveauPoint.pour === 'equipe'} onClick={() => setNouveauPoint({ ...nouveauPoint, pour: 'equipe' })}>Pour l'équipe</button>
+                                <button type="button" aria-pressed={nouveauPoint.pour === 'plongeur'} onClick={() => setNouveauPoint({ ...nouveauPoint, pour: 'plongeur' })}>Pour chaque plongeur</button>
+                            </div>
+                            <label><input type="checkbox" checked={nouveauPoint.feu} onChange={e => setNouveauPoint({ ...nouveauPoint, feu: e.target.checked })} /> Compte pour le feu vert « équipe prête »</label>
+                            <label><input type="checkbox" checked={nouveauPoint.garder} onChange={e => setNouveauPoint({ ...nouveauPoint, garder: e.target.checked })} /> Le garder aussi pour les prochains secours</label>
+                            <div className="boutons">
+                                <button type="button" className="btn" onClick={() => setNouveauPoint(null)}>Annuler</button>
+                                <button type="button" className="btn principal" disabled={!nouveauPoint.texte.trim()} onClick={ajouterPoint}>Ajouter le point</button>
+                            </div>
+                        </fieldset>
+                    ) : (
+                        <button type="button" className="btn" onClick={() => setNouveauPoint({ texte: '', pour: 'equipe', feu: false, garder: true })}>+ Ajouter un point à la check-liste</button>
+                    )}
                 </Fenetre>
             )}
             {sortEau && (

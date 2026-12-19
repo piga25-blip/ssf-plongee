@@ -104,6 +104,28 @@ textarea { width: 100%; resize: vertical; }
 .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
 .carte-secours { display: flex; flex-direction: column; gap: 4px; text-align: left; background: #fff; border: 1px solid var(--bord); border-radius: 10px; padding: 14px; cursor: pointer; font: inherit; }
 .carte-secours:hover { border-color: var(--bleu); box-shadow: 0 2px 8px rgba(30, 58, 138, .1); }
+.carte-secours-cadre { position: relative; display: flex; }
+.carte-secours-cadre .carte-secours { flex: 1; padding-right: 44px; }
+.carte-secours-cadre .supprimer-secours { position: absolute; top: 8px; right: 8px; font-size: 1.05rem; }
+.carte-secours-cadre .supprimer-secours:hover { color: var(--rouge); background: var(--rouge-clair); }
+
+/* Mode du programme : opérationnel (secours réels) ou exercice */
+.choix-mode { text-align: center; padding-top: 70px; }
+.choix-mode h1 { font-size: 2rem; }
+.choix-mode-boutons { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin: 30px 0; }
+.mode-bouton { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 280px; padding: 28px 20px; border-radius: 14px;
+    border: 3px solid; background: #fff; font: inherit; cursor: pointer; }
+.mode-bouton strong { font-size: 1.4rem; }
+.mode-bouton span { color: var(--gris); }
+.mode-bouton .mode-icone { font-size: 2.6rem; }
+.mode-bouton.operationnel { border-color: var(--rouge); } .mode-bouton.operationnel strong { color: var(--rouge); }
+.mode-bouton.exercice { border-color: #6d28d9; } .mode-bouton.exercice strong { color: #6d28d9; }
+.mode-bouton:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, .15); transform: translateY(-1px); }
+.bandeau-mode { display: flex; align-items: center; gap: 10px; margin: -8px 0 14px; padding: 6px 12px; border-radius: 8px; font-weight: 700; letter-spacing: .03em; }
+.bandeau-mode.operationnel { background: var(--rouge-clair); color: var(--rouge); }
+.bandeau-mode.exercice { background: #ede9fe; color: #6d28d9; }
+.marque-exercice { display: inline-block; margin: 6px 0 0; padding: 3px 12px; border-radius: 6px; background: #6d28d9; color: #fff; font-weight: 700; letter-spacing: .08em; }
+.page.en-exercice { border-top: 6px solid #6d28d9; }
 
 .voile { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow: auto; z-index: 10; }
 .fenetre { background: #fff; border-radius: 12px; width: 100%; max-width: 520px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); }
@@ -166,6 +188,13 @@ legend small { font-weight: 400; color: var(--gris); }
 .check-colonnes li.fait { text-decoration: line-through; color: #94a3b8; }
 .points-cocher { border: 1px solid #e2e8f0; border-radius: 8px; margin: 8px 0; padding: 6px 10px; }
 .points-cocher label { display: block; margin: 4px 0; }
+.point-ajoute { display: flex; align-items: center; gap: 6px; }
+.point-ajoute label { flex: 1; }
+.ajout-point { background: #f8fafc; }
+.points-cocher label.champ { display: flex; margin-top: 6px; }
+.ajout-point .bascule { margin: 4px 0 6px; }
+.check-colonnes li.manuel label { cursor: pointer; }
+.check-colonnes li.manuel.fait label { text-decoration: line-through; color: #94a3b8; }
 .position-equipe { margin: 6px 0; }
 .parcours { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .9rem; }
 .parcours-case { padding: 2px 8px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #475569; }

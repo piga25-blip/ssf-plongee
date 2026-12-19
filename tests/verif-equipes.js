@@ -157,4 +157,24 @@ ok('équipes d\'avant le parcours par siphon reprises au chargement (sans étape
     assert.deepStrictEqual(completerEtat({ equipes: [revenue] }).equipes[0].etapes, revenue.etapes, 'déjà au nouveau format : inchangée');
 });
 
+ok('points ajoutés à la check-liste : repris à la création, cochés, retirés, sans doublon', () => {
+    let s = etatInitial({ nom: 'Essai', gestionnaire: 'Jean', exercice: true, points: [{ texte: ' Fil  vérifié ', pour: 'plongeur', feu: true }, { texte: '' }] }, T('08:00'));
+    assert.strictEqual(s.secours.exercice, true);
+    assert.ok(s.mainCourante.lignes[0].texte.includes('(EXERCICE)'));
+    assert.deepStrictEqual(s.pointsAjoutes, [{ texte: 'Fil vérifié', pour: 'plongeur', feu: true, id: 'A1' }]);
+    s = appliquer(s, { type: 'point-ajouter', texte: 'Topo à jour', pour: 'equipe' }, T('08:01'));
+    assert.deepStrictEqual(s.pointsAjoutes[1], { texte: 'Topo à jour', pour: 'equipe', feu: false, id: 'A2' });
+    refuse(() => appliquer(s, { type: 'point-ajouter', texte: 'topo à jour', pour: 'equipe' }, T('08:02')), 'déjà');
+    refuse(() => appliquer(s, { type: 'point-ajouter', texte: '  ' }, T('08:02')), 'Écrivez');
+    s = appliquer(s, { type: 'participant-ajouter', role: 'plongeur', fiche: { nom: 'Martin' } }, T('08:03'));
+    s = appliquer(s, { type: 'equipe-ajouter', champs: { numero: '1', objectif: 'x', membres: [{ participantId: 'P1', role: 'chef', lignes: [] }] } }, T('08:04'));
+    s = appliquer(s, { type: 'equipe-verifier', id: 'E1', cle: 'A2', fait: true }, T('08:05'));
+    s = appliquer(s, { type: 'equipe-verifier', id: 'E1', cle: 'P1:A1', fait: true }, T('08:05'));
+    assert.deepStrictEqual(Object.keys(s.equipes[0].verifs), ['A2', 'P1:A1']);
+    s = appliquer(s, { type: 'point-retirer', id: 'A2' }, T('08:06'));
+    assert.deepStrictEqual(s.pointsAjoutes.map(x => x.id), ['A1']);
+    refuse(() => appliquer(s, { type: 'point-retirer', id: 'A2' }, T('08:07')), 'plus');
+    assert.strictEqual(etatInitial({ nom: 'Réel', gestionnaire: 'Jean' }, T('08:00')).secours.exercice, false);
+});
+
 console.log(`✅ verif-equipes : ${n} vérifications`);

@@ -33,6 +33,10 @@ const SORTIE = path.join(__dirname, 'sortie');
         await page.setViewportSize({ width: 1280, height: 820 });
         await ok('accueil', async () => {
             await page.getByRole('heading', { name: '🤿 SSF Plongée' }).waitFor();
+            await page.getByRole('button', { name: /Exercice/ }).waitFor();
+            await photo('19-choix-mode');
+            await page.getByRole('button', { name: /Opérationnel/ }).click();
+            await page.getByText('🚨 OPÉRATIONNEL — secours réels').waitFor();
             await page.getByText('Aucun secours sur ce poste').waitFor();
         });
 
@@ -278,6 +282,19 @@ const SORTIE = path.join(__dirname, 'sortie');
             await photo('18-check-liste');
             await fenetre().getByRole('button', { name: 'Terminé' }).click();
             await carte.getByRole('button', { name: '☑ Points à cocher (facultatif) · 2 / 6' }).waitFor();
+            // point ajouté pour chaque plongeur, compté pour le feu vert : orange jusqu'à ce qu'il soit coché
+            await carte.getByRole('button', { name: /☑ Points à cocher/ }).click();
+            await fenetre().getByRole('button', { name: '+ Ajouter un point à la check-liste' }).click();
+            await fenetre().getByLabel('Point à vérifier').fill('Fil d\'Ariane vérifié jusqu\'au S1');
+            await fenetre().getByRole('button', { name: 'Pour chaque plongeur' }).click();
+            await fenetre().getByLabel('Compte pour le feu vert « équipe prête »').check();
+            await photo('20-ajout-point');
+            await fenetre().getByRole('button', { name: 'Ajouter le point' }).click();
+            await fenetre().locator('.point-ajoute', { hasText: 'Fil d\'Ariane vérifié jusqu\'au S1' }).waitFor();
+            await fenetre().getByRole('button', { name: 'Terminé' }).click();
+            await carte.locator('.check-liste .feu', { hasText: /🟠 1 point restant/ }).waitFor();
+            await carte.locator('.check-colonnes').getByLabel('Fil d\'Ariane vérifié jusqu\'au S1').click();
+            await carte.locator('.check-liste.prete .feu', { hasText: '🟢 Équipe prête pour le départ' }).waitFor();
             // entrée il y a une heure, sortie estimée il y a 10 minutes : équipe en retard
             await carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }).click();
             await fenetre().getByLabel('Heure de début de plongée').fill(champHeure(new Date(Date.now() - 60 * 60000)));
@@ -389,11 +406,62 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.reload();
             await page.getByRole('heading', { name: /Gouffre du Soit/ }).waitFor();
             await page.getByRole('button', { name: '← Accueil' }).click();
-            await page.getByRole('button', { name: /Gouffre du Soit/ }).waitFor();
-            assert.ok((await page.getByRole('button', { name: /Gouffre du Soit/ }).innerText()).includes('2 présents'));
+            await page.getByRole('button', { name: /^Gouffre du Soit/ }).waitFor();
+            assert.ok((await page.getByRole('button', { name: /^Gouffre du Soit/ }).innerText()).includes('2 présents'));
             await photo('05-accueil');
             const fichier = JSON.parse(fs.readFileSync(path.join(donnees, 'fichier-plongeurs.json'), 'utf8'));
             assert.deepStrictEqual(fichier.plongeurs.map(p => p.nom), ['DURAND', 'MARTIN']);
+        });
+
+        await ok('exercice : rangé à part, repris avec les points ajoutés, supprimé après une confirmation', async () => {
+            await page.getByRole('button', { name: 'Changer' }).click();
+            await page.getByRole('button', { name: /Exercice/ }).click();
+            await page.getByText('Aucun exercice sur ce poste').waitFor();
+            await page.getByText('1 secours réel aussi sur ce poste').waitFor();
+            await page.getByRole('button', { name: '+ Nouvel exercice' }).click();
+            await fenetre().getByLabel('Cavité').fill('Source du Lison');
+            await fenetre().getByLabel('Gestionnaire plongée').fill('Jean Dupont');
+            await fenetre().getByRole('button', { name: 'Ouvrir le poste plongée' }).click();
+            await page.locator('.marque-exercice', { hasText: '🎓 EXERCICE' }).waitFor();
+            const id = fs.readdirSync(path.join(donnees, 'secours')).find(d => d.includes('source-du-lison'));
+            const etat = JSON.parse(fs.readFileSync(path.join(donnees, 'secours', id, 'secours.json'), 'utf8'));
+            assert.strictEqual(etat.secours.exercice, true);
+            assert.deepStrictEqual(etat.pointsAjoutes.map(x => x.texte), ['Fil d\'Ariane vérifié jusqu\'au S1']);
+            await page.getByRole('button', { name: '← Accueil' }).click();
+            await page.getByRole('button', { name: 'Supprimer Source du Lison' }).click();
+            await repondre('Supprimer');
+            await page.getByText('Aucun exercice sur ce poste').waitFor();
+            assert.ok(fs.readdirSync(path.join(donnees, 'corbeille')).some(d => d.startsWith(id)), 'exercice mis à la corbeille');
+        });
+
+        await ok('secours réel : supprimé seulement après le nom de la cavité tapé', async () => {
+            await page.getByRole('button', { name: 'Changer' }).click();
+            await page.getByRole('button', { name: /Opérationnel/ }).click();
+            await page.getByRole('button', { name: 'Supprimer Gouffre du Soit' }).click();
+            await page.getByRole('alertdialog').getByText(/SECOURS RÉEL/).waitFor();
+            await repondre('Continuer');
+            await page.getByRole('alertdialog').getByLabel('Nom de la cavité').fill('Gouffre');
+            await repondre('Supprimer définitivement');
+            await page.getByText(/tapez le nom de la cavité/).waitFor();
+            await page.getByRole('button', { name: /^Gouffre du Soit/ }).waitFor();
+            await page.getByRole('button', { name: 'Supprimer Gouffre du Soit' }).click();
+            await repondre('Continuer');
+            await page.getByRole('alertdialog').getByLabel('Nom de la cavité').fill('gouffre du soit');
+            await repondre('Supprimer définitivement');
+            await page.getByText('Aucun secours sur ce poste').waitFor();
+        });
+
+        await ok('fichier des plongeurs : un par un, puis vidé après SUPPRIMER tapé', async () => {
+            await page.getByRole('button', { name: '📇 Fichier des plongeurs' }).click();
+            await page.getByRole('button', { name: 'Supprimer Anne DURAND' }).click();
+            await repondre('Supprimer');
+            await page.locator('td', { hasText: 'DURAND' }).waitFor({ state: 'detached' });
+            await page.getByRole('button', { name: '🗑 Vider le fichier' }).click();
+            await repondre('Continuer');
+            await page.getByRole('alertdialog').getByLabel('Tapez SUPPRIMER').fill('supprimer');
+            await repondre('Vider le fichier');
+            await page.getByText('Le fichier est vide.', { exact: false }).waitFor();
+            assert.ok(fs.readdirSync(donnees).some(f => f.startsWith('fichier-plongeurs-vide-le-')), 'copie du fichier gardée');
         });
 
         assert.deepStrictEqual(erreurs, [], 'erreurs dans la page');

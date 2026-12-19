@@ -64,13 +64,14 @@ const Secours = ({ id, onRetour, montrer }) => {
     const nomSauvegarde = (n) => { const iso = n.replace(/\.json$/, '').replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z/, 'T$1:$2:$3.$4Z'); return `${dateCourte(iso)} à ${heureCourte(iso)}`; };
 
     return (
-        <div className="page">
+        <div className={'page' + (s.exercice ? ' en-exercice' : '')}>
             <div className="page-entete">
                 <div>
                     <h1>{s.nom}{s.commune && <span className="sous-titre"> — {s.commune}</span>}</h1>
                     <p className="aide">Secours du {dateCourte(s.dateDebut)} · gestionnaire plongée : <strong>{s.gestionnaire}</strong>
                         {!verrouille && <button type="button" className="lien" onClick={() => setInfos({ nom: s.nom, commune: s.commune, gestionnaire: s.gestionnaire })}>modifier</button>}
                     </p>
+                    {s.exercice && <p className="marque-exercice">🎓 EXERCICE</p>}
                     {verrouille && <p><Badge type="clos">🔒 Clôturé le {dateCourte(s.cloture.le)} à {heureCourte(s.cloture.le)} par {s.cloture.par}</Badge></p>}
                 </div>
                 <div className="boutons non-imprime">
@@ -85,7 +86,7 @@ const Secours = ({ id, onRetour, montrer }) => {
                         : <button type="button" className="btn danger" onClick={cloturer}>Clôturer</button>}
                 </div>
             </div>
-            <div className="imprime-seulement entete-impression">SSF Plongée — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
+            <div className="imprime-seulement entete-impression">SSF Plongée{s.exercice ? ' — EXERCICE' : ''} — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
             {(etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => (
                 <div key={q.id} className="bandeau-retard non-imprime" role="alert">
                     ⚠ Équipe PL {q.numero} {a.texte}

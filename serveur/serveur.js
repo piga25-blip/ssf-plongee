@@ -8,9 +8,11 @@
 // GET    /api/plongeurs                    fichier permanent
 // POST   /api/plongeurs                    { id?, fiche } → ajoute ou met à jour
 // DELETE /api/plongeurs/:id
+// DELETE /api/plongeurs                 { confirmation: 'SUPPRIMER' } → vide le fichier (copie datée gardée)
 // GET    /api/secours                      liste des secours de ce poste
-// POST   /api/secours                      { nom, commune, dateDebut, gestionnaire } → nouveau secours
+// POST   /api/secours                      { nom, commune, dateDebut, gestionnaire, exercice } → nouveau secours
 // GET    /api/secours/:id                  état complet
+// DELETE /api/secours/:id                  { confirmation } → secours mis à la corbeille (secours réel : confirmation = nom de la cavité)
 // POST   /api/secours/:id/action           { type, … } → état après l'action
 // POST   /api/secours/:id/sauvegarder
 // GET    /api/secours/:id/sauvegardes
@@ -26,6 +28,8 @@
 // GET    /api/mise-a-jour                  { statut: aucune | telechargement | prete, version, pourcent } ; POST /api/mise-a-jour/installer
 // GET    /api/materiel-type                liste type du matériel commun (SSF 088)
 // POST   /api/materiel-type                { articles }
+// GET    /api/points-type                  points ajoutés à la check-liste, repris par les nouveaux secours
+// POST   /api/points-type                  { points }
 
 const http = require('http');
 const fs = require('fs');
@@ -111,8 +115,17 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
             if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.enregistrerMaterielType((await lireCorps(req)).articles));
         }
 
+        if (ressource === 'points-type') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, annuaires.pointsType());
+            if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.enregistrerPointsType((await lireCorps(req)).points));
+        }
+
         if (ressource === 'plongeurs') {
             if (m === 'GET' && !id) return envoyerJSON(res, 200, stockage.lireFichier());
+            if (m === 'DELETE' && !id) {
+                if ((await lireCorps(req)).confirmation !== 'SUPPRIMER') throw refus('Tapez SUPPRIMER pour vider le fichier des plongeurs.');
+                return envoyerJSON(res, 200, { copie: stockage.viderFichier() });
+            }
             if (m === 'POST' && !id) {
                 const corps = await lireCorps(req);
                 return envoyerJSON(res, 200, stockage.enregistrerPlongeur(corps.id || null, corps.fiche));
@@ -126,7 +139,7 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
                 const corps = await lireCorps(req);
                 const maintenant = horloge();
                 const base = identifiantSecours(corps.dateDebut || maintenant, corps.nom);
-                const etat = etatInitial({ ...corps, id: stockage.identifiantLibre(base) }, maintenant);
+                const etat = etatInitial({ ...corps, id: stockage.identifiantLibre(base), points: annuaires.pointsType().points }, maintenant);
                 enregistrer(etat.secours.id, etat, { type: 'creer', ...corps });
                 return envoyerJSON(res, 200, etat);
             }
@@ -142,6 +155,17 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
                 return envoyerJSON(res, 200, etat);
             }
             if (id && !sous && m === 'GET') return envoyerJSON(res, 200, stockage.lireSecours(id));
+            // Suppression : un secours réel demande le nom de la cavité ; jamais celui relié au PC
+            if (id && !sous && m === 'DELETE') {
+                const corps = await lireCorps(req);
+                const s = stockage.lireSecours(id).secours;
+                const simplifier = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+                if (!s.exercice && simplifier(corps.confirmation) !== simplifier(s.nom)) throw refus(`Pour supprimer ce secours réel, tapez le nom de la cavité : ${s.nom}`);
+                const l = liaison.etat();
+                if (l.actif && l.secoursId === id) throw refus('Ce secours est relié au PC : arrêtez d\'abord la liaison (bouton 📡).');
+                modifies.delete(id);
+                return envoyerJSON(res, 200, { corbeille: stockage.supprimerSecours(id) });
+            }
             if (id && sous === 'action' && m === 'POST') {
                 const apres = appliquerAction(id, await lireCorps(req));
                 liaison.signaler(id);

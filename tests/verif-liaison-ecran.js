@@ -57,6 +57,7 @@ const CODE = '135790';
     const bouton = () => page.locator('button.liaison');
     try {
         await page.setViewportSize({ width: 1280, height: 820 });
+        await page.getByRole('button', { name: /Opérationnel/ }).click();
         await page.getByRole('button', { name: '+ Nouveau secours' }).click();
         await fenetre().getByLabel('Cavité').fill('Gouffre du Soit');
         await fenetre().getByLabel('Commune').fill('Montmahoux');

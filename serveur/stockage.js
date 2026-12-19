@@ -6,6 +6,8 @@
 // <données>/secours/<id>/secours.json  état du secours (voir actions.js)
 // <données>/secours/<id>/journal.log   une ligne par action, dans l'ordre (quoi, quand)
 // <données>/secours/<id>/sauvegardes/  copies horodatées (les 20 plus récentes)
+// <données>/corbeille/<id>-<date>/   secours supprimé (dossier déplacé tel quel, récupérable à la main)
+// <données>/fichier-plongeurs-vide-le-<date>.json   fichier des plongeurs tel qu'il était avant d'être vidé
 //
 // Écriture sûre : fichier temporaire puis renommage, une coupure ne laisse jamais un fichier à moitié écrit.
 // Toutes les données restent sur ce poste.
@@ -76,6 +78,15 @@ const creerStockage = (racine) => {
             this.ecrireFichier(f);
         },
 
+        // Vide le fichier permanent ; une copie datée du fichier d'avant est gardée à côté. Renvoie son nom.
+        viderFichier() {
+            const f = this.lireFichier();
+            const copie = `fichier-plongeurs-vide-le-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+            if (fs.existsSync(cheminFichier)) fs.copyFileSync(cheminFichier, path.join(racine, copie));
+            this.ecrireFichier({ ...f, plongeurs: [] });
+            return copie;
+        },
+
         // ---------------------------------------------------------------- secours
         existe: (id) => nomValide(id) && fs.existsSync(path.join(dossierSecours, id, 'secours.json')),
 
@@ -101,6 +112,16 @@ const creerStockage = (racine) => {
                 })
                 .filter(Boolean)
                 .sort((a, b) => String(b.majLe).localeCompare(String(a.majLe)));
+        },
+
+        // Secours supprimé : son dossier part dans la corbeille des données (rien n'est effacé du disque)
+        supprimerSecours(id) {
+            if (!this.existe(id)) throw refus('Ce secours n\'existe pas sur ce poste.');
+            const corbeille = path.join(racine, 'corbeille');
+            fs.mkdirSync(corbeille, { recursive: true });
+            const cible = path.join(corbeille, `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+            fs.renameSync(rep(id), cible);
+            return path.basename(cible);
         },
 
         lireSecours(id) {

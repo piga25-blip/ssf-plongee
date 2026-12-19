@@ -7,10 +7,11 @@
 //   jusqu'à ce que quelqu'un le contrôle (verifieLe / verifiePar). L'annuaire garde la date et l'auteur
 //   de sa dernière modification.
 // - materiel-type.json : liste type du matériel commun (la malle plongée), reprise dans un secours.
+// - points-type.json : points ajoutés à la check-liste de départ, repris par chaque nouveau secours.
 
 const fs = require('fs');
 const path = require('path');
-const { refus } = require('./actions');
+const { refus, nettoyerPoint } = require('./actions');
 
 const ecrire = (fichier, objet) => {
     if (fs.existsSync(fichier)) fs.copyFileSync(fichier, fichier.replace(/\.json$/, '.bak'));
@@ -26,6 +27,7 @@ const CHAMPS_CAISSON = ['region', 'ville', 'etablissement', 'service', 'adresse'
 const creerAnnuaires = (racine, horloge = () => new Date().toISOString()) => {
     const fichierCaissons = path.join(racine, 'caissons.json');
     const fichierMateriel = path.join(racine, 'materiel-type.json');
+    const fichierPoints = path.join(racine, 'points-type.json');
 
     const caissonsDeDepart = () => {
         const d = JSON.parse(fs.readFileSync(path.join(__dirname, 'caissons-2017.json'), 'utf8'));
@@ -89,6 +91,20 @@ const creerAnnuaires = (racine, horloge = () => new Date().toISOString()) => {
                 .filter(x => x.materiel);
             const r = { articles: propres, majLe: horloge() };
             ecrire(fichierMateriel, r);
+            return r;
+        },
+
+        pointsType: () => lire(fichierPoints) || { points: [], majLe: null },
+
+        // Points ajoutés à la check-liste : { texte, pour, feu }, sans doublon (même texte, même destinataire)
+        enregistrerPointsType(points) {
+            const propres = [];
+            (Array.isArray(points) ? points : []).forEach(x => {
+                let p; try { p = nettoyerPoint(x); } catch (e) { return; }
+                if (!propres.some(y => y.texte.toLowerCase() === p.texte.toLowerCase() && y.pour === p.pour)) propres.push(p);
+            });
+            const r = { points: propres, majLe: horloge() };
+            ecrire(fichierPoints, r);
             return r;
         },
     };
