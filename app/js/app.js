@@ -2623,6 +2623,98 @@ const Parcours = ({
     title: c.titre
   }, c.ici && c.eau ? c.sens === 'aller' ? '🤿→ ' : '←🤿 ' : c.ici ? '🤿 ' : '', c.texte))));
 };
+// ---------------------------------------------------------------- check-liste de départ
+// Points facultatifs cochés à la main (fenêtre « Points à cocher »)
+const POINTS_EQUIPE = [['briefing', 'Briefing fait (objectif, consignes, conduite à tenir)'], ['communication', 'Moyens de communication prévus (téléphone, fil)'], ['consignes-pc', 'Heure limite et consignes de retour annoncées au PC'], ['porteurs', 'Porteurs prévus pour le matériel']];
+const POINTS_PLONGEUR = [['equipement', 'Équipement personnel vérifié (combinaison, éclairages, ordinateur ou tables)'], ['apte', 'Apte et en forme ce jour']];
+// Points vérifiés par l'application (le feu vert en dépend) et informations à regarder (sans effet sur le feu)
+const checkListe = (etat, q, maintenant) => {
+  const chefs = q.membres.filter(m => m.role === 'chef').length;
+  const equipe = [{
+    texte: 'Au moins un plongeur',
+    fait: q.membres.length > 0
+  }, {
+    texte: 'Un chef d\'équipe, et un seul',
+    fait: chefs === 1
+  }, {
+    texte: 'Objectif renseigné',
+    fait: !!(q.objectif || '').trim()
+  }];
+  const infos = [];
+  const plongeurs = q.membres.map(m => {
+    const p = etat.participants.find(x => x.id === m.participantId);
+    const nom = p ? nomComplet(p.fiche) : '?';
+    const blocs = m.lignes.filter(l => l.blocId).map(l => (etat.blocs || []).find(b => b.id === l.blocId)).filter(Boolean);
+    const pasPrets = blocs.filter(b => b.etat !== 'pret');
+    m.lignes.forEach(l => {
+      const t = nombreMinutes(l.tempsEstime),
+        au = nombreMinutes(l.autonomie);
+      if (t != null && au != null && t > au) infos.push(`${nom} : temps estimé (${t} min) supérieur à l'autonomie (${au} min)`);
+    });
+    if (p && p.derniereSortie) infos.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
+    return {
+      id: m.participantId,
+      nom,
+      points: [{
+        texte: 'Bouteille ou kit',
+        fait: m.lignes.length > 0
+      }, {
+        texte: blocs.length ? `Bloc${blocs.length > 1 ? 's' : ''} analysé${blocs.length > 1 ? 's' : ''} et validé${blocs.length > 1 ? 's' : ''}${pasPrets.length ? ` (manque : ${pasPrets.map(b => b.numero).join(', ')})` : ''}` : 'Blocs analysés et validés',
+        fait: m.lignes.length > 0 && pasPrets.length === 0
+      }, {
+        texte: 'Contrôle du matériel fait',
+        fait: m.lignes.length > 0 && m.lignes.every(l => l.controle)
+      }]
+    };
+  });
+  const tous = [...equipe, ...plongeurs.flatMap(p => p.points)];
+  const cles = [...POINTS_EQUIPE.map(([c]) => c), ...q.membres.flatMap(m => POINTS_PLONGEUR.map(([c]) => `${m.participantId}:${c}`))];
+  const coches = cles.filter(c => (q.verifs || {})[c]).length;
+  return {
+    equipe,
+    plongeurs,
+    infos,
+    faits: tous.filter(x => x.fait).length,
+    total: tous.length,
+    pret: tous.every(x => x.fait),
+    coches,
+    cles: cles.length
+  };
+};
+const PointListe = ({
+  point
+}) => /*#__PURE__*/React.createElement("li", {
+  className: point.fait ? 'fait' : ''
+}, point.fait ? '✓' : '○', " ", point.texte);
+const CheckListe = ({
+  liste,
+  onCocher
+}) => /*#__PURE__*/React.createElement("div", {
+  className: 'check-liste' + (liste.pret ? ' prete' : '')
+}, /*#__PURE__*/React.createElement("div", {
+  className: "feu",
+  role: "status"
+}, liste.pret ? '🟢 Équipe prête pour le départ' : `🟠 ${liste.total - liste.faits} point${liste.total - liste.faits > 1 ? 's' : ''} restant${liste.total - liste.faits > 1 ? 's' : ''}`, /*#__PURE__*/React.createElement("span", {
+  className: "discret-texte"
+}, " \xB7 ", liste.faits, " / ", liste.total), /*#__PURE__*/React.createElement("span", {
+  className: "espace"
+}), onCocher && /*#__PURE__*/React.createElement("button", {
+  type: "button",
+  className: "btn discret petit",
+  onClick: onCocher
+}, "\u2611 Points \xE0 cocher (facultatif)", liste.coches ? ` · ${liste.coches} / ${liste.cles}` : '')), /*#__PURE__*/React.createElement("div", {
+  className: "check-colonnes"
+}, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "\xC9quipe"), /*#__PURE__*/React.createElement("ul", null, liste.equipe.map(x => /*#__PURE__*/React.createElement(PointListe, {
+  key: x.texte,
+  point: x
+})))), liste.plongeurs.map(p => /*#__PURE__*/React.createElement("div", {
+  key: p.id
+}, /*#__PURE__*/React.createElement("strong", null, p.nom), /*#__PURE__*/React.createElement("ul", null, p.points.map(x => /*#__PURE__*/React.createElement(PointListe, {
+  key: x.texte,
+  point: x
+})))))), liste.infos.length > 0 && /*#__PURE__*/React.createElement("p", {
+  className: "discret-texte"
+}, "\xC0 regarder : ", liste.infos.join(' · ')));
 const ETAPE_LISIBLE = e => e.type === 'plonge' ? `${e.sens === 'aller' ? 'plonge' : 'replonge'} le S${e.siphon} (${e.sens})` : e.apres === 0 ? 'ressort au départ' : e.cote === 'apres' ? `sort après le S${e.siphon}` : `ressort avant le S${e.siphon}`;
 
 // ---------------------------------------------------------------- fiche SSF 087 (édition)
@@ -3014,6 +3106,7 @@ const Equipes = ({
   const [fiche, setFiche] = useState(null); // { id } ou { nouvelle: true }
   const [entree, setEntree] = useState(null); // { id, heure, sortieEstimee }
   const [sortie, setSortie] = useState(null); // { id, heure, conclusion }
+  const [points, setPoints] = useState(null); // id de l'équipe dont on coche les points facultatifs
   const [sortEau, setSortEau] = useState(null); // { id, cote, titre, heure, contactAvant } : sortie de l'eau en cours de parcours
   const [plonge, setPlonge] = useState(null); // { id, sens, siphon, titre, heure, sortieEstimee, nomSiphon }
   const equipes = etat.equipes || [];
@@ -3140,8 +3233,6 @@ const Equipes = ({
     if (!p) return [];
     const nom = nomComplet(p.fiche);
     const a = [];
-    const c = etatCertificat(p.fiche.certificatMedical, maintenant);
-    if (!c) a.push(`${nom} : certificat médical non renseigné`);else if (c.expire) a.push(`${nom} : certificat médical de plus d'un an`);
     if (p.derniereSortie) a.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
     m.lignes.forEach(l => {
       const t = nombreMinutes(l.tempsEstime),
@@ -3152,6 +3243,13 @@ const Equipes = ({
   });
   const ficheOuverte = fiche && (fiche.nouvelle ? null : equipes.find(q => q.id === fiche.id));
   const qEntree = entree && equipes.find(q => q.id === entree.id);
+  const qPoints = points && equipes.find(q => q.id === points);
+  const cocher = (q, cle, fait) => agir({
+    type: 'equipe-verifier',
+    id: q.id,
+    cle,
+    fait
+  }).catch(e => montrer(e.message, 'erreur'));
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "barre-outils"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, dansLEau.length), " \xE9quipe", dansLEau.length > 1 ? 's' : '', " en plong\xE9e \xB7 ", exonde.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, exonde.length), " dans l'exond\xE9 \xB7 "), /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => !q.entree).length), " pr\xE9par\xE9e", equipes.filter(q => !q.entree).length > 1 ? 's' : '', " \xB7 ", /*#__PURE__*/React.createElement("strong", null, equipes.filter(q => q.sortie).length), " plong\xE9e", equipes.filter(q => q.sortie).length > 1 ? 's' : '', " finie", equipes.filter(q => q.sortie).length > 1 ? 's' : ''), /*#__PURE__*/React.createElement("span", {
@@ -3217,7 +3315,10 @@ const Equipes = ({
         const b = l.blocId && (etat.blocs || []).find(x => x.id === l.blocId);
         return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${l.melange ? ` (${l.melange})` : ''}`;
       }).join(', ') || 'aucun matériel', m.lignes.length > 0 && !q.entree && m.lignes.some(l => !l.controle) ? ' · contrôle à faire' : ''));
-    })), q.conclusion && /*#__PURE__*/React.createElement("p", {
+    })), !q.entree && /*#__PURE__*/React.createElement(CheckListe, {
+      liste: checkListe(etat, q, maintenant),
+      onCocher: verrouille ? null : () => setPoints(q.id)
+    }), q.conclusion && /*#__PURE__*/React.createElement("p", {
       className: "discret-texte"
     }, "Conclusion : ", q.conclusion), /*#__PURE__*/React.createElement("div", {
       className: "boutons non-imprime"
@@ -3302,7 +3403,42 @@ const Equipes = ({
     key: i
   }, a)))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), sortEau && /*#__PURE__*/React.createElement(Fenetre, {
+  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), qPoints && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe PL ${qPoints.numero} : points à cocher (facultatif)`,
+    onFermer: () => setPoints(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: () => setPoints(null)
+    }, "Termin\xE9"))
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "\xC0 utiliser si vous le souhaitez : ces points ne changent pas le feu vert."), /*#__PURE__*/React.createElement("fieldset", {
+    className: "points-cocher"
+  }, /*#__PURE__*/React.createElement("legend", null, "\xC9quipe"), POINTS_EQUIPE.map(([cle, texte]) => /*#__PURE__*/React.createElement("label", {
+    key: cle
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: !!(qPoints.verifs || {})[cle],
+    onChange: e => cocher(qPoints, cle, e.target.checked)
+  }), " ", texte))), qPoints.membres.map(m => {
+    const p = participant(m.participantId);
+    return /*#__PURE__*/React.createElement("fieldset", {
+      key: m.participantId,
+      className: "points-cocher"
+    }, /*#__PURE__*/React.createElement("legend", null, p ? nomComplet(p.fiche) : '?'), POINTS_PLONGEUR.map(([c, texte]) => {
+      const cle = `${m.participantId}:${c}`;
+      return /*#__PURE__*/React.createElement("label", {
+        key: cle
+      }, /*#__PURE__*/React.createElement("input", {
+        type: "checkbox",
+        checked: !!(qPoints.verifs || {})[cle],
+        onChange: e => cocher(qPoints, cle, e.target.checked)
+      }), " ", texte);
+    }));
+  })), sortEau && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Équipe PL ${equipes.find(q => q.id === sortEau.id).numero} : ${sortEau.titre.replace(/^⛰ /, '').replace(/^S/, 's')}`,
     onFermer: () => setSortEau(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {

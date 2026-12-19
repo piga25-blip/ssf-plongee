@@ -57,6 +57,13 @@ Aucun calcul de décompression.
 - Essais : `tests/verif-liaison.js` et `tests/verif-liaison-ecran.js` font tourner le vrai serveur de l'Application SSF (dossier voisin `..\SSF`, ou `SSF_APPLI`).
 - Essai à la main sur un seul ordinateur : `Essai liaison - Application SSF.cmd` lance l'Application SSF du dossier E:\Projets\SSF avec ses propres données (`essai-pc`), à côté de la version installée.
 
+## Check-liste de départ (19/12/2026)
+
+- Sur la carte d'une équipe préparée : points vérifiés par l'application (équipe : un plongeur au moins, un chef et un seul, objectif ; chaque plongeur : bouteille ou kit, blocs analysés et validés, contrôle du matériel), rayés une fois faits, et feu 🟠 / 🟢 « Équipe prête pour le départ ». Le feu est une aide : il ne bloque rien de plus que les règles de départ existantes.
+- « À regarder », sans effet sur le feu : temps estimé supérieur à l'autonomie (seulement s'ils sont connus), sortie de l'eau récente.
+- Fenêtre facultative « ☑ Points à cocher » (briefing, communications, consignes au PC, porteurs ; équipement personnel, apte ce jour), action `equipe-verifier`, gardée dans `verifs` de l'équipe, sans ligne de main courante.
+- Le certificat médical n'est plus rappelé au départ : il est vu à l'inscription, le TRSP valide le plongeur.
+
 ## Parcours siphon par siphon (19/12/2026)
 
 - La carte de l'équipe montre le parcours (Départ ═ S1 ═ exondé ═ S2 …), la position de l'équipe et seulement les boutons possibles :

@@ -793,6 +793,17 @@ const appliquer = (etatRecu, action, maintenant) => {
             return { ...etat, equipes: [...etat.equipes, q], prochainEquipe: etat.prochainEquipe + 1 };
         }
 
+        // Check-liste facultative : point coché à la main pendant la préparation (cle : 'briefing' ou 'P3:equipement'…)
+        case 'equipe-verifier': {
+            const q = trouverEquipe(etat, action.id);
+            if (q.entree) throw refus(`L'équipe PL ${q.numero} est déjà partie.`);
+            const cle = String(action.cle || '');
+            if (!/^([a-z-]+|P\d+:[a-z-]+)$/.test(cle)) throw refus('Point de la check-liste inconnu.');
+            const verifs = { ...(q.verifs || {}) };
+            if (action.fait) verifs[cle] = maintenant; else delete verifs[cle];
+            return remplacerEquipe(etat, { ...q, verifs });
+        }
+
         case 'equipe-modifier': {
             const avant = trouverEquipe(etat, action.id);
             if (avant.sortie && Object.keys(action.champs || {}).some(k => !['informations', 'conclusion'].includes(k))) {

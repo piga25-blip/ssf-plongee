@@ -54,6 +54,55 @@ const Parcours = ({ etat, q }) => {
         </div>
     );
 };
+// ---------------------------------------------------------------- check-liste de départ
+// Points facultatifs cochés à la main (fenêtre « Points à cocher »)
+const POINTS_EQUIPE = [['briefing', 'Briefing fait (objectif, consignes, conduite à tenir)'], ['communication', 'Moyens de communication prévus (téléphone, fil)'],
+    ['consignes-pc', 'Heure limite et consignes de retour annoncées au PC'], ['porteurs', 'Porteurs prévus pour le matériel']];
+const POINTS_PLONGEUR = [['equipement', 'Équipement personnel vérifié (combinaison, éclairages, ordinateur ou tables)'], ['apte', 'Apte et en forme ce jour']];
+// Points vérifiés par l'application (le feu vert en dépend) et informations à regarder (sans effet sur le feu)
+const checkListe = (etat, q, maintenant) => {
+    const chefs = q.membres.filter(m => m.role === 'chef').length;
+    const equipe = [
+        { texte: 'Au moins un plongeur', fait: q.membres.length > 0 },
+        { texte: 'Un chef d\'équipe, et un seul', fait: chefs === 1 },
+        { texte: 'Objectif renseigné', fait: !!(q.objectif || '').trim() },
+    ];
+    const infos = [];
+    const plongeurs = q.membres.map(m => {
+        const p = etat.participants.find(x => x.id === m.participantId);
+        const nom = p ? nomComplet(p.fiche) : '?';
+        const blocs = m.lignes.filter(l => l.blocId).map(l => (etat.blocs || []).find(b => b.id === l.blocId)).filter(Boolean);
+        const pasPrets = blocs.filter(b => b.etat !== 'pret');
+        m.lignes.forEach(l => { const t = nombreMinutes(l.tempsEstime), au = nombreMinutes(l.autonomie); if (t != null && au != null && t > au) infos.push(`${nom} : temps estimé (${t} min) supérieur à l'autonomie (${au} min)`); });
+        if (p && p.derniereSortie) infos.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
+        return { id: m.participantId, nom, points: [
+            { texte: 'Bouteille ou kit', fait: m.lignes.length > 0 },
+            { texte: blocs.length ? `Bloc${blocs.length > 1 ? 's' : ''} analysé${blocs.length > 1 ? 's' : ''} et validé${blocs.length > 1 ? 's' : ''}${pasPrets.length ? ` (manque : ${pasPrets.map(b => b.numero).join(', ')})` : ''}` : 'Blocs analysés et validés', fait: m.lignes.length > 0 && pasPrets.length === 0 },
+            { texte: 'Contrôle du matériel fait', fait: m.lignes.length > 0 && m.lignes.every(l => l.controle) },
+        ] };
+    });
+    const tous = [...equipe, ...plongeurs.flatMap(p => p.points)];
+    const cles = [...POINTS_EQUIPE.map(([c]) => c), ...q.membres.flatMap(m => POINTS_PLONGEUR.map(([c]) => `${m.participantId}:${c}`))];
+    const coches = cles.filter(c => (q.verifs || {})[c]).length;
+    return { equipe, plongeurs, infos, faits: tous.filter(x => x.fait).length, total: tous.length, pret: tous.every(x => x.fait), coches, cles: cles.length };
+};
+const PointListe = ({ point }) => <li className={point.fait ? 'fait' : ''}>{point.fait ? '✓' : '○'} {point.texte}</li>;
+const CheckListe = ({ liste, onCocher }) => (
+    <div className={'check-liste' + (liste.pret ? ' prete' : '')}>
+        <div className="feu" role="status">
+            {liste.pret ? '🟢 Équipe prête pour le départ' : `🟠 ${liste.total - liste.faits} point${liste.total - liste.faits > 1 ? 's' : ''} restant${liste.total - liste.faits > 1 ? 's' : ''}`}
+            <span className="discret-texte"> · {liste.faits} / {liste.total}</span>
+            <span className="espace" />
+            {onCocher && <button type="button" className="btn discret petit" onClick={onCocher}>☑ Points à cocher (facultatif){liste.coches ? ` · ${liste.coches} / ${liste.cles}` : ''}</button>}
+        </div>
+        <div className="check-colonnes">
+            <div><strong>Équipe</strong><ul>{liste.equipe.map(x => <PointListe key={x.texte} point={x} />)}</ul></div>
+            {liste.plongeurs.map(p => <div key={p.id}><strong>{p.nom}</strong><ul>{p.points.map(x => <PointListe key={x.texte} point={x} />)}</ul></div>)}
+        </div>
+        {liste.infos.length > 0 && <p className="discret-texte">À regarder : {liste.infos.join(' · ')}</p>}
+    </div>
+);
+
 const ETAPE_LISIBLE = (e) => (e.type === 'plonge' ? `${e.sens === 'aller' ? 'plonge' : 'replonge'} le S${e.siphon} (${e.sens})`
     : e.apres === 0 ? 'ressort au départ' : e.cote === 'apres' ? `sort après le S${e.siphon}` : `ressort avant le S${e.siphon}`);
 
@@ -201,6 +250,7 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
     const [fiche, setFiche] = useState(null);     // { id } ou { nouvelle: true }
     const [entree, setEntree] = useState(null);   // { id, heure, sortieEstimee }
     const [sortie, setSortie] = useState(null);   // { id, heure, conclusion }
+    const [points, setPoints] = useState(null);     // id de l'équipe dont on coche les points facultatifs
     const [sortEau, setSortEau] = useState(null);   // { id, cote, titre, heure, contactAvant } : sortie de l'eau en cours de parcours
     const [plonge, setPlonge] = useState(null);     // { id, sens, siphon, titre, heure, sortieEstimee, nomSiphon }
     const equipes = etat.equipes || [];
@@ -266,9 +316,6 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
         if (!p) return [];
         const nom = nomComplet(p.fiche);
         const a = [];
-        const c = etatCertificat(p.fiche.certificatMedical, maintenant);
-        if (!c) a.push(`${nom} : certificat médical non renseigné`);
-        else if (c.expire) a.push(`${nom} : certificat médical de plus d'un an`);
         if (p.derniereSortie) a.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
         m.lignes.forEach(l => { const t = nombreMinutes(l.tempsEstime), au = nombreMinutes(l.autonomie); if (t != null && au != null && t > au) a.push(`${nom} : temps estimé (${t} min) supérieur à l'autonomie (${au} min)`); });
         return a;
@@ -276,6 +323,8 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
 
     const ficheOuverte = fiche && (fiche.nouvelle ? null : equipes.find(q => q.id === fiche.id));
     const qEntree = entree && equipes.find(q => q.id === entree.id);
+    const qPoints = points && equipes.find(q => q.id === points);
+    const cocher = (q, cle, fait) => agir({ type: 'equipe-verifier', id: q.id, cle, fait }).catch(e => montrer(e.message, 'erreur'));
 
     return (
         <div>
@@ -329,6 +378,7 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
                                         );
                                     })}
                                 </ul>
+                                {!q.entree && <CheckListe liste={checkListe(etat, q, maintenant)} onCocher={verrouille ? null : () => setPoints(q.id)} />}
                                 {q.conclusion && <p className="discret-texte">Conclusion : {q.conclusion}</p>}
                                 <div className="boutons non-imprime">
                                     <button type="button" className="btn petit" onClick={() => setFiche({ id: q.id })}>Fiche 087</button>
@@ -358,6 +408,27 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
                         <div className="avertissements" role="note"><strong>À vérifier :</strong><ul>{avertissements(qEntree).map((a, i) => <li key={i}>{a}</li>)}</ul></div>
                     )}
                     <p className="aide">Passé la fin de plongée estimée, l'équipe est signalée « en retard ». Seule la plongée est notée ici : l'entrée en cavité et les points phone restent notés par le PC.</p>
+                </Fenetre>
+            )}
+            {qPoints && (
+                <Fenetre titre={`Équipe PL ${qPoints.numero} : points à cocher (facultatif)`} onFermer={() => setPoints(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn principal" onClick={() => setPoints(null)}>Terminé</button></>}>
+                    <p className="aide">À utiliser si vous le souhaitez : ces points ne changent pas le feu vert.</p>
+                    <fieldset className="points-cocher"><legend>Équipe</legend>
+                        {POINTS_EQUIPE.map(([cle, texte]) => (
+                            <label key={cle}><input type="checkbox" checked={!!(qPoints.verifs || {})[cle]} onChange={e => cocher(qPoints, cle, e.target.checked)} /> {texte}</label>
+                        ))}
+                    </fieldset>
+                    {qPoints.membres.map(m => {
+                        const p = participant(m.participantId);
+                        return (
+                            <fieldset key={m.participantId} className="points-cocher"><legend>{p ? nomComplet(p.fiche) : '?'}</legend>
+                                {POINTS_PLONGEUR.map(([c, texte]) => { const cle = `${m.participantId}:${c}`; return (
+                                    <label key={cle}><input type="checkbox" checked={!!(qPoints.verifs || {})[cle]} onChange={e => cocher(qPoints, cle, e.target.checked)} /> {texte}</label>
+                                ); })}
+                            </fieldset>
+                        );
+                    })}
                 </Fenetre>
             )}
             {sortEau && (

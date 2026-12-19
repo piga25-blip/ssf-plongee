@@ -254,9 +254,12 @@ const SORTIE = path.join(__dirname, 'sortie');
             await f.getByRole('button', { name: 'Enregistrer' }).click();
             const carte = page.locator('.carte-equipe', { hasText: 'Équipe PL 2' });
             await carte.getByText('contrôle à faire').waitFor();
+            // check-liste : feu orange, contrôle du matériel non rayé
+            await carte.locator('.check-liste .feu', { hasText: /🟠 1 point restant · 5 \/ 6/ }).waitFor();
+            assert.strictEqual(await carte.locator('.check-colonnes li:not(.fait)').allTextContents().then(t => t.join('|')), '○ Contrôle du matériel fait');
+            await photo('18-check-liste-orange');
             // entrée refusée tant qu'un contrôle manque
             await carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }).click();
-            await fenetre().getByText('certificat médical de plus d\'un an').waitFor();
             await fenetre().getByRole('button', { name: 'Enregistrer le début' }).click();
             await page.getByText(/Contrôle du matériel non fait : Luc MARTIN, bloc L2/).waitFor();
             await fenetre().getByRole('button', { name: 'Annuler' }).click();
@@ -264,6 +267,17 @@ const SORTIE = path.join(__dirname, 'sortie');
             await fenetre().getByLabel('Contrôle 2 de Luc MARTIN', { exact: true }).check();
             await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
             await carte.getByText('contrôle à faire').waitFor({ state: 'detached' });
+            await carte.locator('.check-liste.prete .feu', { hasText: '🟢 Équipe prête pour le départ' }).waitFor();
+            // points facultatifs cochés à la main : sans effet sur le feu
+            await carte.getByRole('button', { name: /☑ Points à cocher/ }).click();
+            // case pilotée par l'état du serveur : cochée au retour de l'action
+            await fenetre().getByLabel('Briefing fait (objectif, consignes, conduite à tenir)').click();
+            await fenetre().locator('label', { hasText: 'Briefing fait' }).locator('input:checked').waitFor();
+            await fenetre().locator('fieldset', { hasText: 'Luc MARTIN' }).getByLabel('Apte et en forme ce jour').click();
+            await fenetre().locator('fieldset', { hasText: 'Luc MARTIN' }).locator('label', { hasText: 'Apte' }).locator('input:checked').waitFor();
+            await photo('18-check-liste');
+            await fenetre().getByRole('button', { name: 'Terminé' }).click();
+            await carte.getByRole('button', { name: '☑ Points à cocher (facultatif) · 2 / 6' }).waitFor();
             // entrée il y a une heure, sortie estimée il y a 10 minutes : équipe en retard
             await carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }).click();
             await fenetre().getByLabel('Heure de début de plongée').fill(champHeure(new Date(Date.now() - 60 * 60000)));
