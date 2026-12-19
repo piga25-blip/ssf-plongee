@@ -138,4 +138,17 @@ ok('parcours siphon par siphon : S1 aller, exondé, S2 aller et retour, retour p
     assert.deepStrictEqual(e.participants.slice(0, 2).map(p => p.derniereSortie), [T('15:15'), T('15:15')]);
 });
 
+ok('équipes d\'avant le parcours par siphon reprises au chargement (sans étape, émersion, replongée)', () => {
+    const { completerEtat } = require('../serveur/actions');
+    const ancienne = { id: 'E9', numero: 9, entree: T('14:47'), sortie: null, heureSortieEstimee: T('14:55'), membres: [] };
+    const sans = completerEtat({ equipes: [ancienne] }).equipes[0];
+    assert.deepStrictEqual(positionEquipe(sans), { ou: 'eau', siphon: 1, sens: 'aller' });
+    const emergee = completerEtat({ equipes: [{ ...ancienne, etapes: [{ type: 'emersion', heure: T('14:50'), lieu: '', contactAvant: T('14:51'), avant: { P2: null } }] }] }).equipes[0];
+    assert.deepStrictEqual(positionEquipe(emergee), { ou: 'exonde', apres: 1, depuis: T('14:50'), contactAvant: T('14:51') });
+    assert.strictEqual(emergee.etapes.length, 2);
+    const revenue = completerEtat({ equipes: [{ ...ancienne, etapes: [{ type: 'emersion', heure: T('14:50') }, { type: 'replongee', heure: T('15:30'), heureSortieEstimee: T('16:00'), avant: T('14:55') }] }] }).equipes[0];
+    assert.deepStrictEqual(positionEquipe(revenue), { ou: 'eau', siphon: 1, sens: 'retour' });
+    assert.deepStrictEqual(completerEtat({ equipes: [revenue] }).equipes[0].etapes, revenue.etapes, 'déjà au nouveau format : inchangée');
+});
+
 console.log(`✅ verif-equipes : ${n} vérifications`);

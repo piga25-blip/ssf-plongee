@@ -154,11 +154,35 @@ const ECART_ANALYSES = { o2: 1, he: 2 };
 const AIR_ADMIS = { min: 20.5, max: 21.5 }; // O2 mesuré pour accepter l'air d'un bloc (test à l'arrivée) // écart admis entre la 1re et la 2nde analyse (points de %)
 
 // Secours enregistré avant le lot 2 : parties manquantes ajoutées
-const completerEtat = (etat) => ({
-    blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1, equipes: [], prochainEquipe: 1,
-    materiel: [], prochainMateriel: 1, siphons: {},
-    ...etat,
-});
+// Étapes d'une équipe au format siphon par siphon. Reprend les équipes entrées avant ce format (pas d'étape)
+// et les étapes « émersion » / « replongée » de la version d'essai du 19/12/2026 : émersion = sortie de l'eau
+// après le siphon (à l'aller) ou avant (au retour) ; replongée = retour par le même siphon.
+const migrerEtapes = (q) => {
+    if (!q || !q.entree) return q;
+    const etapes = q.etapes || [];
+    if (etapes.length && etapes[0].type === 'plonge') return q;
+    const suite = [{ type: 'plonge', siphon: 1, sens: 'aller', heure: q.entree, heureSortieEstimee: q.heureSortieEstimee, avant: null }];
+    let pos = { ou: 'eau', siphon: 1, sens: 'aller' };
+    etapes.forEach(e => {
+        if (e.type === 'emersion' && pos.ou === 'eau') {
+            const apres = pos.sens === 'aller' ? pos.siphon : pos.siphon - 1;
+            suite.push({ type: 'sort', siphon: pos.siphon, cote: pos.sens === 'aller' ? 'apres' : 'avant', apres, heure: e.heure, contactAvant: e.contactAvant || null, avant: e.avant || {} });
+            pos = { ou: 'exonde', apres };
+        } else if (e.type === 'replongee' && pos.ou === 'exonde' && pos.apres > 0) {
+            suite.push({ type: 'plonge', siphon: pos.apres, sens: 'retour', heure: e.heure, heureSortieEstimee: e.heureSortieEstimee, avant: e.avant || null });
+            pos = { ou: 'eau', siphon: pos.apres, sens: 'retour' };
+        }
+    });
+    return { ...q, etapes: suite };
+};
+const completerEtat = (etat) => {
+    const complet = {
+        blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1, equipes: [], prochainEquipe: 1,
+        materiel: [], prochainMateriel: 1, siphons: {},
+        ...etat,
+    };
+    return { ...complet, equipes: complet.equipes.map(migrerEtapes) };
+};
 
 // Ligne de la fiche SSF 088 : champs reçus appliqués sur « avant »
 const OUI_NON = ['o', 'n', ''];
