@@ -35,7 +35,7 @@ h2 { font-size: 1.1rem; margin: 22px 0 10px; color: var(--bleu); }
 .onglets button[aria-selected="true"], .onglets button[aria-pressed="true"] { color: var(--bleu); border-bottom-color: var(--bleu); font-weight: 600; }
 .onglets.petits { margin-top: 0; }
 /* Onglets du secours en trois parties colorées : Contrôle, Opérationnel, Informations */
-.onglets.groupes { gap: 10px; border-bottom: 0; flex-wrap: wrap; align-items: stretch; }
+.onglets.groupes { gap: 8px; border-bottom: 0; flex-wrap: wrap; align-items: stretch; }
 .groupe-onglets { --c: var(--bleu); --c-clair: var(--bleu-clair); display: flex; flex-direction: column; border-radius: 10px 10px 0 0;
     border-bottom: 3px solid var(--c); background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
 .groupe-onglets.controle { --c: #b45309; --c-clair: #fef3c7; }
@@ -44,7 +44,7 @@ h2 { font-size: 1.1rem; margin: 22px 0 10px; color: var(--bleu); }
 .groupe-onglets .titre-groupe { background: var(--c); color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
     padding: 3px 12px; border-radius: 10px 10px 0 0; }
 .groupe-onglets [role="tablist"] { display: flex; gap: 2px; padding: 0 4px; }
-.groupe-onglets button { border: 0; background: none; font: inherit; padding: 9px 13px; cursor: pointer; color: var(--gris);
+.groupe-onglets button { border: 0; background: none; font: inherit; padding: 9px 9px; cursor: pointer; color: var(--gris);
     border-bottom: 3px solid transparent; margin-bottom: -3px; }
 .groupe-onglets button:hover { color: var(--c); background: var(--c-clair); }
 .groupe-onglets button[aria-selected="true"] { color: var(--c); background: var(--c-clair); border-bottom-color: var(--c); font-weight: 600; }
@@ -251,3 +251,27 @@ legend small { font-weight: 400; color: var(--gris); }
     body.imprime-fenetre .fenetre { box-shadow: none; max-width: none; }
     body.imprime-fenetre .fenetre-pied, body.imprime-fenetre .fenetre-haut .btn { display: none; }
 }
+
+/* Temps des plongeurs : tableau, frise de la journée (eau / exondé / surface), détail, siphons */
+.tableau.temps th.droite { text-align: right; }
+.tableau.temps tr.dans-l-eau td:first-child { box-shadow: inset 4px 0 0 #0e7490; }
+.tableau.temps .ligne-frise td { padding-top: 0; border-top: 0; }
+.frise { position: relative; height: 22px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+.frise.avec-heures { margin-top: 14px; overflow: visible; }
+.frise-heure { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #94a3b8; z-index: 1; pointer-events: none; }
+.frise.avec-heures .frise-heure { top: -14px; font-size: .68rem; line-height: 12px; color: var(--gris); padding-left: 2px; white-space: nowrap; }
+.frise-bloc { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; font-size: .7rem; line-height: 18px; color: #fff; white-space: nowrap; overflow: hidden; padding: 0 4px; box-sizing: border-box; }
+.frise-bloc.eau { background: #0e7490; }
+.frise-bloc.exonde { background: #a16207; }
+.frise-bloc.en-cours { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
+.frise-legende { display: flex; gap: 16px; align-items: center; margin: 8px 0 4px; font-size: .85rem; }
+.pastille { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+.pastille.eau { background: #0e7490; } .pastille.exonde { background: #a16207; } .pastille.surface { background: #e2e8f0; border: 1px solid #cbd5e1; }
+.detail-temps { width: 100%; border-collapse: collapse; font-size: .88rem; background: #f8fafc; }
+.detail-temps th, .detail-temps td { padding: 4px 8px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+.detail-temps tr.eau td:nth-child(4) { color: #0e7490; font-weight: 600; }
+.detail-temps tr.exonde td:nth-child(4) { color: #a16207; }
+.mesures-plongee { border: 1px solid #e2e8f0; border-radius: 8px; margin: 8px 0; padding: 6px 10px; }
+.mesures-plongee .ligne-mesure { display: flex; gap: 14px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+.mesures-plongee .ligne-mesure > span { min-width: 140px; font-weight: 600; }
+.mesures-plongee input { width: 64px; padding: 4px 6px; }

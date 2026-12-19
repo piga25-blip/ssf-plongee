@@ -2671,6 +2671,47 @@ const Parcours = ({
     title: c.titre
   }, c.ici && c.eau ? c.sens === 'aller' ? '🤿→ ' : '←🤿 ' : c.ici ? '🤿 ' : '', c.texte))));
 };
+// ---------------------------------------------------------------- mesures lues sur les ordinateurs
+// Profondeur et durée de la plongée qui se termine, lues sur l'ordinateur de chaque plongeur (facultatives)
+const MesuresPlongee = ({
+  etat,
+  q,
+  mesures,
+  onChange
+}) => /*#__PURE__*/React.createElement("fieldset", {
+  className: "mesures-plongee"
+}, /*#__PURE__*/React.createElement("legend", null, "Lu sur l'ordinateur de chaque plongeur (facultatif)"), q.membres.map(m => {
+  const p = etat.participants.find(x => x.id === m.participantId);
+  const nom = p ? nomComplet(p.fiche) : '?';
+  const v = mesures[m.participantId] || {
+    profondeur: '',
+    duree: ''
+  };
+  const changer = (k, val) => onChange({
+    ...mesures,
+    [m.participantId]: {
+      ...v,
+      [k]: val
+    }
+  });
+  return /*#__PURE__*/React.createElement("div", {
+    key: m.participantId,
+    className: "ligne-mesure"
+  }, /*#__PURE__*/React.createElement("span", null, nom), /*#__PURE__*/React.createElement("label", null, "Prof. max ", /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    "aria-label": `Profondeur max de ${nom}`,
+    value: v.profondeur,
+    onChange: e => changer('profondeur', e.target.value)
+  }), " m"), /*#__PURE__*/React.createElement("label", null, "Dur\xE9e ", /*#__PURE__*/React.createElement("input", {
+    inputMode: "numeric",
+    "aria-label": `Durée de plongée de ${nom}`,
+    value: v.duree,
+    onChange: e => changer('duree', e.target.value)
+  }), " min"));
+}), /*#__PURE__*/React.createElement("p", {
+  className: "aide"
+}, "Sinon, la profondeur connue du siphon est reprise dans l'onglet \xAB Temps des plongeurs \xBB."));
+
 // ---------------------------------------------------------------- check-liste de départ
 // Points facultatifs cochés à la main (fenêtre « Points à cocher »)
 const POINTS_EQUIPE = [['briefing', 'Briefing fait (objectif, consignes, conduite à tenir)'], ['communication', 'Moyens de communication prévus (téléphone, fil)'], ['consignes-pc', 'Heure limite et consignes de retour annoncées au PC'], ['porteurs', 'Porteurs prévus pour le matériel']];
@@ -3191,7 +3232,8 @@ const Equipes = ({
       id: q.id,
       heure: versChampHeure(),
       sortieEstimee: prevue ? versChampHeure(prevue) : '',
-      nomSiphon: (etat.siphons || {})[1] || ''
+      nomSiphon: (etat.siphons || {})[1] || '',
+      profondeurSiphon: String((etat.profondeurs || {})[1] ?? '')
     });
   };
   const entrer = () => agir({
@@ -3199,13 +3241,15 @@ const Equipes = ({
     id: entree.id,
     heure: depuisChampHeure(entree.heure),
     heureSortieEstimee: depuisChampHeure(entree.sortieEstimee),
-    nomSiphon: entree.nomSiphon
+    nomSiphon: entree.nomSiphon,
+    profondeurSiphon: entree.profondeurSiphon
   }).then(() => setEntree(null)).catch(e => montrer(e.message, 'erreur'));
   const sortir = () => agir({
     type: 'equipe-sortie',
     id: sortie.id,
     heure: depuisChampHeure(sortie.heure),
-    conclusion: sortie.conclusion
+    conclusion: sortie.conclusion,
+    mesures: sortie.mesures
   }).then(() => {
     montrer('Fin de plongée : intervalle de surface démarré');
     setSortie(null);
@@ -3215,7 +3259,8 @@ const Equipes = ({
     id: sortEau.id,
     cote: sortEau.cote,
     heure: depuisChampHeure(sortEau.heure),
-    contactAvant: sortEau.contactAvant ? depuisChampHeure(sortEau.contactAvant) : null
+    contactAvant: sortEau.contactAvant ? depuisChampHeure(sortEau.contactAvant) : null,
+    mesures: sortEau.mesures
   }).then(() => {
     montrer('Sortie de l\'eau notée : l\'équipe est dans l\'exondé');
     setSortEau(null);
@@ -3226,7 +3271,8 @@ const Equipes = ({
     sens: plonge.sens,
     heure: depuisChampHeure(plonge.heure),
     heureSortieEstimee: depuisChampHeure(plonge.sortieEstimee),
-    nomSiphon: plonge.nomSiphon
+    nomSiphon: plonge.nomSiphon,
+    profondeurSiphon: plonge.profondeurSiphon
   }).then(() => {
     montrer('Plongée notée');
     setPlonge(null);
@@ -3246,7 +3292,8 @@ const Equipes = ({
     cote,
     titre,
     heure: versChampHeure(),
-    contactAvant: ''
+    contactAvant: '',
+    mesures: {}
   });
   const ouvrirPlonge = (q, sens, siphon, titre) => setPlonge({
     id: q.id,
@@ -3255,7 +3302,8 @@ const Equipes = ({
     titre,
     heure: versChampHeure(),
     sortieEstimee: '',
-    nomSiphon: (etat.siphons || {})[siphon] || ''
+    nomSiphon: (etat.siphons || {})[siphon] || '',
+    profondeurSiphon: String((etat.profondeurs || {})[siphon] ?? '')
   });
   // Boutons du parcours selon l'endroit où est l'équipe : [libellé, action, principal]
   const boutonsParcours = q => {
@@ -3263,7 +3311,8 @@ const Equipes = ({
     const fin = ['🏁 Ressort au départ (fin de plongée)', () => setSortie({
       id: q.id,
       heure: versChampHeure(),
-      conclusion: q.conclusion || ''
+      conclusion: q.conclusion || '',
+      mesures: {}
     })];
     if (pos.ou === 'preparee') return [[`🤿 Plonge le S1 (aller)`, () => ouvrirEntree(q), true]];
     if (pos.ou === 'eau') {
@@ -3543,7 +3592,9 @@ const Equipes = ({
       ...entree,
       sortieEstimee: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement(Champ, {
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
     label: "Nom du S1 (facultatif)"
   }, /*#__PURE__*/React.createElement("input", {
     value: entree.nomSiphon,
@@ -3552,7 +3603,17 @@ const Equipes = ({
       nomSiphon: e.target.value
     }),
     placeholder: "ex. : Siphon de la Doux"
-  })), avertissements(qEntree).length > 0 && /*#__PURE__*/React.createElement("div", {
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Profondeur max du S1 (m, facultatif)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: entree.profondeurSiphon,
+    onChange: e => setEntree({
+      ...entree,
+      profondeurSiphon: e.target.value
+    }),
+    placeholder: "ex. : 25"
+  }))), avertissements(qEntree).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "avertissements",
     role: "note"
   }, /*#__PURE__*/React.createElement("strong", null, "\xC0 v\xE9rifier :"), /*#__PURE__*/React.createElement("ul", null, avertissements(qEntree).map((a, i) => /*#__PURE__*/React.createElement("li", {
@@ -3753,7 +3814,15 @@ const Equipes = ({
       ...sortEau,
       contactAvant: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement("p", {
+  }))), /*#__PURE__*/React.createElement(MesuresPlongee, {
+    etat: etat,
+    q: equipes.find(q => q.id === sortEau.id),
+    mesures: sortEau.mesures,
+    onChange: mesures => setSortEau({
+      ...sortEau,
+      mesures
+    })
+  }), /*#__PURE__*/React.createElement("p", {
     className: "aide"
   }, "L'\xE9quipe est dans l'exond\xE9 : l'alerte de retard de plong\xE9e s'arr\xEAte et l'intervalle de surface des plongeurs d\xE9marre. Pour l'heure du premier appel, laissez le temps d'installer la communication : pass\xE9 cette heure sans appel de l'\xE9quipe not\xE9 au PC depuis un point phone, elle est signal\xE9e \xAB sans nouvelles \xBB.")), plonge && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Équipe PL ${equipes.find(q => q.id === plonge.id).numero} : ${plonge.titre.toLowerCase()}`,
@@ -3789,7 +3858,9 @@ const Equipes = ({
       ...plonge,
       sortieEstimee: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement(Champ, {
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
     label: `Nom du S${plonge.siphon} (facultatif)`
   }, /*#__PURE__*/React.createElement("input", {
     value: plonge.nomSiphon,
@@ -3797,7 +3868,16 @@ const Equipes = ({
       ...plonge,
       nomSiphon: e.target.value
     })
-  })), /*#__PURE__*/React.createElement("p", {
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: `Profondeur max du S${plonge.siphon} (m, facultatif)`
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: plonge.profondeurSiphon,
+    onChange: e => setPlonge({
+      ...plonge,
+      profondeurSiphon: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
   }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB.")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Équipe PL ${equipes.find(q => q.id === sortie.id).numero} : ressort au départ, fin de plongée`,
@@ -3832,9 +3912,383 @@ const Equipes = ({
       conclusion: e.target.value
     }),
     placeholder: "ex. : objectif atteint, S2 \xE9quip\xE9"
-  })), /*#__PURE__*/React.createElement("p", {
+  })), /*#__PURE__*/React.createElement(MesuresPlongee, {
+    etat: etat,
+    q: equipes.find(q => q.id === sortie.id),
+    mesures: sortie.mesures,
+    onChange: mesures => setSortie({
+      ...sortie,
+      mesures
+    })
+  }), /*#__PURE__*/React.createElement("p", {
     className: "aide"
   }, "L'intervalle de surface de chaque plongeur de l'\xE9quipe d\xE9marre \xE0 cette heure.")));
+};
+// ---- Temps.jsx
+// Temps des plongeurs : pour chaque plongeur, ses plongées (siphon, sens, durée, profondeur), son temps dans
+// l'exondé entre deux plongées et à la surface, d'après les étapes des équipes. Frise de la journée, détail
+// par plongeur (profondeur et durée lues sur l'ordinateur, note sur l'exondé) et siphons de la cavité
+// (nom, profondeur maximale connue). Aucun calcul de décompression.
+
+// Profondeur affichée : « 25 m »
+const metres = m => m == null ? '' : `${String(m).replace('.', ',')} m`;
+const minutesEntre = (debut, fin, maintenant) => Math.max(0, ((fin ? new Date(fin) : maintenant) - new Date(debut)) / 60000);
+const enDuree = min => duree(min * 60000);
+
+// Plongées et passages dans l'exondé d'un plongeur, dans l'ordre
+const journeePlongeur = (etat, pid) => {
+  const segments = [];
+  (etat.equipes || []).filter(q => q.entree && q.membres.some(m => m.participantId === pid)).forEach(q => {
+    const etapes = q.etapes || [];
+    etapes.forEach((e, i) => {
+      const fin = etapes[i + 1] ? etapes[i + 1].heure : q.sortie || null;
+      if (e.type === 'plonge') {
+        const lu = (e.mesures || {})[pid] || null;
+        const duSiphon = (etat.profondeurs || {})[e.siphon];
+        segments.push({
+          type: 'eau',
+          q,
+          index: i,
+          siphon: e.siphon,
+          sens: e.sens,
+          debut: e.heure,
+          fin,
+          profondeur: lu && lu.profondeur != null ? lu.profondeur : duSiphon ?? null,
+          profondeurLue: !!(lu && lu.profondeur != null),
+          dureeLue: lu && lu.duree != null ? lu.duree : null
+        });
+      } else if (e.type === 'sort' && e.apres > 0) {
+        segments.push({
+          type: 'exonde',
+          q,
+          index: i,
+          apres: e.apres,
+          debut: e.heure,
+          fin,
+          note: e.note || ''
+        });
+      }
+    });
+  });
+  return segments.sort((a, b) => a.debut.localeCompare(b.debut));
+};
+
+// Totaux d'un plongeur
+const bilanPlongeur = (etat, p, maintenant) => {
+  const segments = journeePlongeur(etat, p.id);
+  const eau = segments.filter(s => s.type === 'eau');
+  const exonde = segments.filter(s => s.type === 'exonde');
+  const dureeEau = s => s.dureeLue != null ? s.dureeLue : minutesEntre(s.debut, s.fin, maintenant);
+  const q = (etat.equipes || []).find(x => x.entree && !x.sortie && x.membres.some(m => m.participantId === p.id));
+  const pos = q ? positionEquipe(q) : null;
+  return {
+    segments,
+    plongees: eau.length,
+    tempsEau: eau.reduce((t, s) => t + dureeEau(s), 0),
+    tempsExonde: exonde.reduce((t, s) => t + minutesEntre(s.debut, s.fin, maintenant), 0),
+    profondeurMax: eau.reduce((m, s) => s.profondeur != null && (m == null || s.profondeur > m) ? s.profondeur : m, null),
+    ou: pos ? pos.ou === 'eau' ? `🌊 dans le ${nomSiphon(etat, pos.siphon)}, ${pos.sens === 'aller' ? 'aller' : 'retour'}` : `⛰ exondé après le S${pos.apres}` : eau.length ? '✓ au départ' : 'pas encore plongé',
+    dansLEau: !!(pos && pos.ou === 'eau'),
+    equipe: q,
+    dureeEau
+  };
+};
+
+// Frise : une barre par plongeur, de la première plongée du secours à maintenant
+const Frise = ({
+  segments,
+  debut,
+  fin,
+  maintenant,
+  heures = [],
+  etiquettes = false
+}) => {
+  const total = Math.max(1, fin - debut);
+  const x = iso => Math.min(100, Math.max(0, ((iso ? new Date(iso) : maintenant) - debut) / total * 100));
+  return /*#__PURE__*/React.createElement("div", {
+    className: 'frise' + (etiquettes ? ' avec-heures' : ''),
+    "aria-hidden": "true"
+  }, heures.map(h => /*#__PURE__*/React.createElement("span", {
+    key: +h,
+    className: "frise-heure",
+    style: {
+      left: `${x(h.toISOString())}%`
+    }
+  }, etiquettes ? heureCourte(h.toISOString()) : '')), segments.map((s, i) => /*#__PURE__*/React.createElement("span", {
+    key: i,
+    className: 'frise-bloc ' + s.type + (s.fin ? '' : ' en-cours'),
+    style: {
+      left: `${x(s.debut)}%`,
+      width: `${Math.max(0.6, x(s.fin) - x(s.debut))}%`
+    },
+    title: `${heureCourte(s.debut)} – ${s.fin ? heureCourte(s.fin) : 'en cours'} · ${s.type === 'eau' ? `S${s.siphon} ${s.sens}${s.profondeur != null ? `, ${metres(s.profondeur)}` : ''}` : `exondé après le S${s.apres}`}`
+  }, s.type === 'eau' ? `S${s.siphon}${s.profondeur != null ? ` · ${metres(s.profondeur)}` : ''}` : '')));
+};
+const Temps = ({
+  etat,
+  agir,
+  montrer,
+  verrouille
+}) => {
+  const maintenant = useMaintenant(15000);
+  const [ouverts, setOuverts] = useState({}); // participantId → détail affiché
+  const [edition, setEdition] = useState(null); // { type: 'mesure' | 'note' | 'siphon', … }
+  const plongeurs = etat.participants.filter(p => p.role === 'plongeur');
+  const bilans = plongeurs.map(p => [p, bilanPlongeur(etat, p, maintenant)]);
+  const tous = bilans.flatMap(([, b]) => b.segments);
+  const debut = tous.length ? new Date(tous.map(s => s.debut).sort()[0]) : null;
+  const debutFrise = debut ? new Date(Math.floor(debut / 1800000) * 1800000) : null; // à la demi-heure
+  const finFrise = debut ? new Date(Math.max(maintenant, ...tous.filter(s => s.fin).map(s => new Date(s.fin)))) : null;
+  const heures = [];
+  if (debutFrise) for (let h = new Date(Math.ceil(debutFrise / 3600000) * 3600000); h <= finFrise; h = new Date(+h + 3600000)) heures.push(h);
+
+  // Siphons de la cavité : ceux plongés, nommés ou de profondeur connue
+  const numeros = [...new Set([...(etat.equipes || []).flatMap(q => (q.etapes || []).map(e => e.siphon)).filter(Boolean), ...Object.keys(etat.siphons || {}).map(Number), ...Object.keys(etat.profondeurs || {}).map(Number)])].sort((a, b) => a - b);
+  const enregistrer = async () => {
+    try {
+      const e = edition;
+      if (e.type === 'mesure') await agir({
+        type: 'equipe-mesures',
+        id: e.q.id,
+        index: e.index,
+        mesures: {
+          [e.pid]: {
+            profondeur: e.profondeur,
+            duree: e.duree
+          }
+        }
+      });
+      if (e.type === 'note') await agir({
+        type: 'equipe-note-exonde',
+        id: e.q.id,
+        index: e.index,
+        note: e.note
+      });
+      if (e.type === 'siphon') await agir({
+        type: 'siphon-modifier',
+        numero: e.numero,
+        nom: e.nom,
+        profondeur: e.profondeur
+      });
+      setEdition(null);
+    } catch (err) {
+      montrer(err.message, 'erreur');
+    }
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "temps-plongeurs"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Pour chaque plongeur : ses plong\xE9es, le temps pass\xE9 dans l'eau et dans l'exond\xE9 entre deux plong\xE9es, et la profondeur (lue sur son ordinateur, sinon celle du siphon). Aucun calcul de d\xE9compression n'est fait."), plongeurs.length === 0 && /*#__PURE__*/React.createElement("p", {
+    className: "vide"
+  }, "Aucun plongeur inscrit sur ce secours."), plongeurs.length > 0 && /*#__PURE__*/React.createElement("table", {
+    className: "tableau temps"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Plongeur"), /*#__PURE__*/React.createElement("th", null, "O\xF9 il est"), /*#__PURE__*/React.createElement("th", {
+    className: "droite"
+  }, "Plong\xE9es"), /*#__PURE__*/React.createElement("th", {
+    className: "droite"
+  }, "Dans l'eau"), /*#__PURE__*/React.createElement("th", {
+    className: "droite"
+  }, "Dans l'exond\xE9"), /*#__PURE__*/React.createElement("th", {
+    className: "droite"
+  }, "Prof. max"), /*#__PURE__*/React.createElement("th", null, "Derni\xE8re sortie"), /*#__PURE__*/React.createElement("th", {
+    className: "non-imprime"
+  }))), /*#__PURE__*/React.createElement("tbody", null, bilans.map(([p, b]) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: p.id
+  }, /*#__PURE__*/React.createElement("tr", {
+    className: b.dansLEau ? 'dans-l-eau' : ''
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, (p.fiche.nom || '').toUpperCase()), " ", p.fiche.prenom, b.equipe && /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, " \xB7 PL ", b.equipe.numero)), /*#__PURE__*/React.createElement("td", null, b.ou), /*#__PURE__*/React.createElement("td", {
+    className: "droite"
+  }, b.plongees), /*#__PURE__*/React.createElement("td", {
+    className: "droite"
+  }, b.plongees ? enDuree(b.tempsEau) : '—'), /*#__PURE__*/React.createElement("td", {
+    className: "droite"
+  }, b.tempsExonde ? enDuree(b.tempsExonde) : '—'), /*#__PURE__*/React.createElement("td", {
+    className: "droite"
+  }, metres(b.profondeurMax) || '—'), /*#__PURE__*/React.createElement("td", null, p.derniereSortie ? /*#__PURE__*/React.createElement(React.Fragment, null, heureCourte(p.derniereSortie), !b.dansLEau && /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, " \xB7 depuis ", duree(maintenant - new Date(p.derniereSortie)))) : '—'), /*#__PURE__*/React.createElement("td", {
+    className: "droite non-imprime"
+  }, b.segments.length > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    "aria-expanded": !!ouverts[p.id],
+    onClick: () => setOuverts({
+      ...ouverts,
+      [p.id]: !ouverts[p.id]
+    })
+  }, ouverts[p.id] ? 'Masquer' : 'Détail'))), debut && b.segments.length > 0 && /*#__PURE__*/React.createElement("tr", {
+    className: "ligne-frise"
+  }, /*#__PURE__*/React.createElement("td", {
+    colSpan: "8"
+  }, /*#__PURE__*/React.createElement(Frise, {
+    segments: b.segments,
+    debut: debutFrise,
+    fin: finFrise,
+    maintenant: maintenant,
+    heures: heures,
+    etiquettes: true
+  }))), ouverts[p.id] && /*#__PURE__*/React.createElement("tr", {
+    className: "ligne-detail"
+  }, /*#__PURE__*/React.createElement("td", {
+    colSpan: "8"
+  }, /*#__PURE__*/React.createElement("table", {
+    className: "detail-temps"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "De"), /*#__PURE__*/React.createElement("th", null, "\xC0"), /*#__PURE__*/React.createElement("th", null, "Dur\xE9e"), /*#__PURE__*/React.createElement("th", null, "O\xF9"), /*#__PURE__*/React.createElement("th", null, "Profondeur"), /*#__PURE__*/React.createElement("th", null, "\xC9quipe"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, b.segments.map((s, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i,
+    className: s.type
+  }, /*#__PURE__*/React.createElement("td", null, heureCourte(s.debut)), /*#__PURE__*/React.createElement("td", null, s.fin ? heureCourte(s.fin) : 'en cours'), /*#__PURE__*/React.createElement("td", null, s.type === 'eau' && s.dureeLue != null ? `${s.dureeLue} min (lue)` : enDuree(minutesEntre(s.debut, s.fin, maintenant))), /*#__PURE__*/React.createElement("td", null, s.type === 'eau' ? `🌊 ${nomSiphon(etat, s.siphon)}, ${s.sens}` : /*#__PURE__*/React.createElement(React.Fragment, null, "\u26F0 exond\xE9 apr\xE8s le S", s.apres, s.note && /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, " \xB7 ", s.note))), /*#__PURE__*/React.createElement("td", null, s.type === 'eau' ? s.profondeur != null ? `${metres(s.profondeur)} ${s.profondeurLue ? '(lue)' : '(siphon)'}` : '—' : ''), /*#__PURE__*/React.createElement("td", null, "PL ", s.q.numero), /*#__PURE__*/React.createElement("td", {
+    className: "droite non-imprime"
+  }, !verrouille && (s.type === 'eau' ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => {
+      const lu = (s.q.etapes[s.index].mesures || {})[p.id] || {};
+      setEdition({
+        type: 'mesure',
+        q: s.q,
+        index: s.index,
+        pid: p.id,
+        nom: nomComplet(p.fiche),
+        siphon: s.siphon,
+        profondeur: String(lu.profondeur ?? ''),
+        duree: String(lu.duree ?? '')
+      });
+    }
+  }, "Profondeur lue") : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => setEdition({
+      type: 'note',
+      q: s.q,
+      index: s.index,
+      apres: s.apres,
+      note: s.note
+    })
+  }, "Note"))))))))))))), debut && /*#__PURE__*/React.createElement("div", {
+    className: "frise-legende"
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
+    className: "pastille eau"
+  }), " dans l'eau"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
+    className: "pastille exonde"
+  }), " dans l'exond\xE9"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
+    className: "pastille surface"
+  }), " \xE0 la surface"), /*#__PURE__*/React.createElement("span", {
+    className: "espace"
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, "de ", heureCourte(debutFrise.toISOString()), " \xE0 ", heureCourte(finFrise.toISOString()))), /*#__PURE__*/React.createElement("h2", null, "Siphons de la cavit\xE9"), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "La profondeur maximale connue de chaque siphon est reprise pour chaque passage, sauf si la profondeur lue sur l'ordinateur du plongeur est not\xE9e."), /*#__PURE__*/React.createElement("table", {
+    className: "tableau siphons"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Siphon"), /*#__PURE__*/React.createElement("th", null, "Nom"), /*#__PURE__*/React.createElement("th", null, "Profondeur max"), /*#__PURE__*/React.createElement("th", {
+    className: "non-imprime"
+  }))), /*#__PURE__*/React.createElement("tbody", null, numeros.map(n => /*#__PURE__*/React.createElement("tr", {
+    key: n
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, "S", n)), /*#__PURE__*/React.createElement("td", null, (etat.siphons || {})[n] || /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, "\u2014")), /*#__PURE__*/React.createElement("td", null, metres((etat.profondeurs || {})[n]) || /*#__PURE__*/React.createElement("span", {
+    className: "discret-texte"
+  }, "non renseign\xE9e")), /*#__PURE__*/React.createElement("td", {
+    className: "droite non-imprime"
+  }, !verrouille && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => setEdition({
+      type: 'siphon',
+      numero: n,
+      nom: (etat.siphons || {})[n] || '',
+      profondeur: String((etat.profondeurs || {})[n] ?? '')
+    })
+  }, "Modifier")))), numeros.length === 0 && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: "4",
+    className: "discret-texte"
+  }, "Aucun siphon encore plong\xE9 ni renseign\xE9.")))), !verrouille && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn non-imprime",
+    onClick: () => {
+      const n = (numeros[numeros.length - 1] || 0) + 1;
+      setEdition({
+        type: 'siphon',
+        numero: n,
+        nom: '',
+        profondeur: ''
+      });
+    }
+  }, "+ Renseigner le S", (numeros[numeros.length - 1] || 0) + 1), edition && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: edition.type === 'mesure' ? `${edition.nom} : plongée du S${edition.siphon}` : edition.type === 'note' ? `Équipe PL ${edition.q.numero} : exondé après le S${edition.apres}` : `Siphon S${edition.numero}`,
+    onFermer: () => setEdition(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setEdition(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: enregistrer
+    }, "Enregistrer"))
+  }, edition.type === 'mesure' && /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Profondeur max lue (m)"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    inputMode: "decimal",
+    value: edition.profondeur,
+    onChange: e => setEdition({
+      ...edition,
+      profondeur: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Dur\xE9e lue (min)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "numeric",
+    value: edition.duree,
+    onChange: e => setEdition({
+      ...edition,
+      duree: e.target.value
+    })
+  }))), edition.type === 'mesure' && /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "Lues sur l'ordinateur du plongeur. Laissez vide pour reprendre la profondeur connue du siphon et la dur\xE9e entre les \xE9tapes."), edition.type === 'note' && /*#__PURE__*/React.createElement(Champ, {
+    label: "Ce que fait l'\xE9quipe dans l'exond\xE9 (facultatif)"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    value: edition.note,
+    onChange: e => setEdition({
+      ...edition,
+      note: e.target.value
+    }),
+    placeholder: "ex. : \xE9quipement du S2, attente du relais"
+  })), edition.type === 'siphon' && /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Nom (facultatif)"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    value: edition.nom,
+    onChange: e => setEdition({
+      ...edition,
+      nom: e.target.value
+    }),
+    placeholder: "ex. : Siphon de la Doux"
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Profondeur max connue (m)"
+  }, /*#__PURE__*/React.createElement("input", {
+    inputMode: "decimal",
+    value: edition.profondeur,
+    onChange: e => setEdition({
+      ...edition,
+      profondeur: e.target.value
+    }),
+    placeholder: "ex. : 25"
+  })))));
 };
 // ---- Materiel.jsx
 // Matériel commun (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire.
@@ -4394,7 +4848,7 @@ const FenetreLiaison = ({
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
 // Onglets en trois parties, chacune de sa couleur : ce qu'on vérifie avant d'engager, ce qu'on suit
 // pendant le secours, ce qu'on consigne ou consulte
-const GROUPES_ONGLETS = [['controle', 'Contrôle', [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['materiel', '🧰 Matériel']]], ['operationnel', 'Opérationnel', [['equipes', '🌊 Équipes plongée'], ['charges', '📦 Charges']]], ['informations', 'Informations', [['mc', '📋 Main courante'], ['caissons', '🏥 Caissons']]]];
+const GROUPES_ONGLETS = [['controle', 'Contrôle', [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['materiel', '🧰 Matériel']]], ['operationnel', 'Opérationnel', [['equipes', '🌊 Équipes plongée'], ['temps', '⏱ Temps des plongeurs'], ['charges', '📦 Charges']]], ['informations', 'Informations', [['mc', '📋 Main courante'], ['caissons', '🏥 Caissons']]]];
 const ONGLETS = GROUPES_ONGLETS.flatMap(([,, o]) => o);
 const Secours = ({
   id,
@@ -4587,6 +5041,11 @@ const Secours = ({
     montrer: montrer,
     onChange: setLiaison,
     onFermer: () => setFenetreLiaison(false)
+  }), onglet === 'temps' && /*#__PURE__*/React.createElement(Temps, {
+    etat: etat,
+    agir: agir,
+    montrer: montrer,
+    verrouille: verrouille
   }), onglet === 'charges' && /*#__PURE__*/React.createElement(Charges, {
     etat: etat,
     agir: agir,

@@ -157,6 +157,37 @@ ok('équipes d\'avant le parcours par siphon reprises au chargement (sans étape
     assert.deepStrictEqual(completerEtat({ equipes: [revenue] }).equipes[0].etapes, revenue.etapes, 'déjà au nouveau format : inchangée');
 });
 
+ok('profondeurs : siphon (entrée, plongée, onglet), lues sur l\'ordinateur à la sortie de l\'eau ou ensuite ; note sur l\'exondé', () => {
+    let s = etatInitial({ nom: 'Prof', gestionnaire: 'Jean' }, T('08:00'));
+    s = appliquer(s, { type: 'participant-ajouter', role: 'plongeur', fiche: { nom: 'Martin' } }, T('08:01'));
+    s = appliquer(s, { type: 'participant-ajouter', role: 'plongeur', fiche: { nom: 'Robert' } }, T('08:01'));
+    s = appliquer(s, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: '1', contenu: 'air' }] }, T('08:02'));
+    s = appliquer(s, { type: 'blocs-ajouter', participantId: 'P2', blocs: [{ numero: '2', contenu: 'air' }] }, T('08:02'));
+    ['B1', 'B2'].forEach(b => { s = appliquer(s, { type: 'bloc-analyser', id: b, o2: 21, he: 0, par: 'Jean', controle: 'air', responsable: 'Paul' }, T('08:03')); });
+    s = appliquer(s, { type: 'equipe-ajouter', champs: { numero: '4', objectif: 'x', membres: [
+        { participantId: 'P1', role: 'chef', lignes: [{ blocId: 'B1', controle: true }] }, { participantId: 'P2', role: 'equipier', lignes: [{ blocId: 'B2', controle: true }] }] } }, T('09:00'));
+    const id = s.equipes[0].id;
+    refuse(() => appliquer(s, { type: 'equipe-entree', id, heure: T('09:05'), heureSortieEstimee: T('09:40'), profondeurSiphon: 'profond' }, T('09:05')), 'mètres');
+    s = appliquer(s, { type: 'equipe-entree', id, heure: T('09:05'), heureSortieEstimee: T('09:40'), profondeurSiphon: '-25' }, T('09:05'));
+    assert.deepStrictEqual(s.profondeurs, { 1: 25 });
+    refuse(() => appliquer(s, { type: 'equipe-sort', id, cote: 'apres', heure: T('09:30'), mesures: { P3: { profondeur: '20' } } }, T('09:30')), 'pas dans l\'équipe');
+    s = appliquer(s, { type: 'equipe-sort', id, cote: 'apres', heure: T('09:30'), mesures: { P1: { profondeur: '27,5', duree: '24' }, P2: { profondeur: '', duree: '' } } }, T('09:30'));
+    assert.deepStrictEqual(s.equipes[0].etapes[0].mesures, { P1: { profondeur: 27.5, duree: 24 } });
+    s = appliquer(s, { type: 'equipe-note-exonde', id, index: 1, note: 'Équipement du S2' }, T('09:40'));
+    assert.strictEqual(s.equipes[0].etapes[1].note, 'Équipement du S2');
+    refuse(() => appliquer(s, { type: 'equipe-note-exonde', id, index: 0, note: 'x' }, T('09:40')), 'exondé');
+    s = appliquer(s, { type: 'equipe-plonge', id, sens: 'retour', heure: T('10:00'), heureSortieEstimee: T('10:30'), profondeurSiphon: '' }, T('10:00'));
+    assert.deepStrictEqual(s.profondeurs, {}, 'champ vide : profondeur du siphon effacée');
+    s = appliquer(s, { type: 'equipe-sortie', id, heure: T('10:20'), mesures: { P2: { profondeur: '26' } } }, T('10:20'));
+    assert.deepStrictEqual(s.equipes[0].etapes[2].mesures, { P2: { profondeur: 26, duree: null } });
+    s = appliquer(s, { type: 'equipe-mesures', id, index: 2, mesures: { P1: { profondeur: '25', duree: '19' } } }, T('10:30'));
+    assert.deepStrictEqual(s.equipes[0].etapes[2].mesures, { P2: { profondeur: 26, duree: null }, P1: { profondeur: 25, duree: 19 } });
+    refuse(() => appliquer(s, { type: 'equipe-mesures', id, index: 1, mesures: {} }, T('10:30')), 'introuvable');
+    s = appliquer(s, { type: 'siphon-modifier', numero: 2, nom: 'Laminoir', profondeur: '12' }, T('10:31'));
+    assert.deepStrictEqual([s.siphons[2], s.profondeurs[2]], ['Laminoir', 12]);
+    refuse(() => appliquer(s, { type: 'siphon-modifier', numero: 0 }, T('10:31')), 'invalide');
+});
+
 ok('points ajoutés à la check-liste : repris à la création, cochés, retirés, sans doublon', () => {
     let s = etatInitial({ nom: 'Essai', gestionnaire: 'Jean', exercice: true, points: [{ texte: ' Fil  vérifié ', pour: 'plongeur', feu: true }, { texte: '' }] }, T('08:00'));
     assert.strictEqual(s.secours.exercice, true);

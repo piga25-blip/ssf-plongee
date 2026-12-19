@@ -18,10 +18,13 @@
 //                    membres: [{ participantId, role: 'chef'|'equipier', lignes: [{ blocId, kit, pression, melange, equipement, autonomie, tempsEstime, controle, remarque }] }] }]
 //                 (fiche SSF 087) ; préparée → entrée → sortie ; à la sortie, l'intervalle de surface des plongeurs démarre
 //                 etapes : parcours de l'équipe, siphon par siphon (S1 = premier siphon depuis le départ) :
-//                   { type: 'plonge', siphon: n, sens: 'aller'|'retour', heure, heureSortieEstimee, avant: fin estimée précédente }
-//                   { type: 'sort', siphon: n, cote: 'apres'|'avant', apres: k (exondé après le Sk ; 0 = départ), heure, contactAvant, avant: { participantId: derniereSortie } }
+//                   { type: 'plonge', siphon: n, sens: 'aller'|'retour', heure, heureSortieEstimee, avant: fin estimée précédente,
+//                     mesures: { participantId: { profondeur (m), duree (min) } } : lues sur l'ordinateur du plongeur, facultatives }
+//                   { type: 'sort', siphon: n, cote: 'apres'|'avant', apres: k (exondé après le Sk ; 0 = départ), heure, contactAvant, avant: { participantId: derniereSortie },
+//                     note : ce que fait l'équipe dans l'exondé, facultatif }
 //                 la première étape est « plonge le S1 (aller) » (= entrée) ; ressortir avant le S1 = fin de plongée (= sortie)
 //   siphons       { n: nom } : noms facultatifs des siphons de la cavité (S1, S2… sinon)
+//   profondeurs   { n: mètres } : profondeur maximale connue de chaque siphon (facultative), reprise pour chaque passage
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
 //                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp, statut, creeLe }]  (fiche SSF 090)
 //                 noms : air → « fait par » + responsable gonflage ; mélange → gestionnaire, vérificateur, TRSP
@@ -191,7 +194,7 @@ const migrerEtapes = (q) => {
 const completerEtat = (etat) => {
     const complet = {
         blocs: [], prochainBloc: 1, fabrications: [], prochainFabrication: 1, charges: [], prochainCharge: 1, equipes: [], prochainEquipe: 1,
-        materiel: [], prochainMateriel: 1, siphons: {}, pointsAjoutes: [], prochainPoint: 1,
+        materiel: [], prochainMateriel: 1, siphons: {}, profondeurs: {}, pointsAjoutes: [], prochainPoint: 1,
         ...etat,
     };
     return { ...complet, equipes: complet.equipes.map(migrerEtapes) };
@@ -314,6 +317,42 @@ const dansLExonde = (q) => positionEquipe(q).ou === 'exonde';
 const derniereHeureEquipe = (q) => [q.entree, ...(q.etapes || []).map(e => e.heure)].filter(Boolean).sort().pop();
 const nomSiphon = (etat, n) => `S${n}${(etat.siphons || {})[n] ? ` (${etat.siphons[n]})` : ''}`;
 const nommerSiphon = (etat, n, nom) => (texteNet(nom) ? { ...etat, siphons: { ...(etat.siphons || {}), [n]: texteNet(nom) } } : etat);
+// Profondeur (m) : nombre de 0 à 300, ou null si vide
+const profondeur = (v) => {
+    if (v === '' || v == null) return null;
+    const n = Number(String(v).replace(',', '.').replace(/^-/, ''));
+    if (!isFinite(n) || n < 0 || n > 300) throw refus('Profondeur attendue en mètres, de 0 à 300.');
+    return Math.round(n * 10) / 10;
+};
+// Profondeur maximale connue du siphon n (gardée si le champ n'est pas envoyé, effacée s'il est vide)
+const profondeurSiphon = (etat, n, v) => {
+    if (v === undefined) return etat;
+    const p = profondeur(v);
+    const profondeurs = { ...(etat.profondeurs || {}) };
+    if (p == null) delete profondeurs[n]; else profondeurs[n] = p;
+    return { ...etat, profondeurs };
+};
+// Mesures lues sur l'ordinateur des plongeurs : { participantId: { profondeur, duree } } ; vides retirées
+const nettoyerMesures = (q, mesures, avant = {}) => {
+    const r = { ...avant };
+    Object.entries(mesures || {}).forEach(([pid, m]) => {
+        if (!q.membres.some(x => x.participantId === pid)) throw refus('Ce plongeur n\'est pas dans l\'équipe.');
+        const prof = profondeur(m && m.profondeur);
+        const duree = m && m.duree !== '' && m.duree != null ? minutes(m.duree) : null;
+        if (m && m.duree !== '' && m.duree != null && (duree == null || duree > 1000)) throw refus('Durée attendue en minutes.');
+        if (prof == null && duree == null) delete r[pid]; else r[pid] = { profondeur: prof, duree };
+    });
+    return r;
+};
+// Mesures posées sur la dernière plongée de l'équipe (à la sortie de l'eau)
+const mesurerDernierePlongee = (q, mesures) => {
+    if (!mesures) return q;
+    const i = (q.etapes || []).map(e => e.type).lastIndexOf('plonge');
+    if (i < 0) return q;
+    const etapes = [...q.etapes];
+    etapes[i] = { ...etapes[i], mesures: nettoyerMesures(q, mesures, etapes[i].mesures) };
+    return { ...q, etapes };
+};
 // L'intervalle de surface des plongeurs démarre à chaque sortie de l'eau (valeurs d'avant gardées pour l'annulation)
 const sortirDeLEau = (etat, q, heure) => {
     const avant = {};
@@ -887,7 +926,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             }) }));
             const entree = { ...q, membres, entree: heure, heureSortieEstimee: sortieEstimee,
                 etapes: [{ type: 'plonge', siphon: 1, sens: 'aller', heure, heureSortieEstimee: sortieEstimee, avant: null }] };
-            const etatS = nommerSiphon(etat, 1, action.nomSiphon);
+            const etatS = profondeurSiphon(nommerSiphon(etat, 1, action.nomSiphon), 1, action.profondeurSiphon);
             return ecrireMC(remplacerEquipe(etatS, entree), heure, 'Équipes',
                 `Équipe PL ${q.numero} : début de plongée dans le ${nomSiphon(etatS, 1)} à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}`);
         }
@@ -902,8 +941,9 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (heure < q.entree) throw refus('La fin de plongée est avant le début.');
             if (heure < derniereHeureEquipe(q)) throw refus('La fin de plongée est avant la dernière étape de l\'équipe (émersion ou replongée).');
             const [apresSortie, avant] = sortirDeLEau(etat, q, heure);
-            const suivant = remplacerEquipe(apresSortie, { ...q, sortie: heure, conclusion: 'conclusion' in action ? texteNet(action.conclusion) : q.conclusion,
-                etapes: [...(q.etapes || []), { type: 'sort', siphon: 1, cote: 'avant', apres: 0, heure, avant }] });
+            const qm = mesurerDernierePlongee(q, action.mesures);
+            const suivant = remplacerEquipe(apresSortie, { ...qm, sortie: heure, conclusion: 'conclusion' in action ? texteNet(action.conclusion) : q.conclusion,
+                etapes: [...(qm.etapes || []), { type: 'sort', siphon: 1, cote: 'avant', apres: 0, heure, avant }] });
             const conclusion = texteNet(action.conclusion);
             return ecrireMC(suivant, heure, 'Équipes',
                 `Équipe PL ${q.numero} : ${pos.sens === 'aller' && (q.etapes || []).length <= 1 ? '' : 'ressortie au départ, '}fin de plongée à ${heureLisible(heure)} — ${resumeEquipe(etat, q)}${conclusion ? ` : ${conclusion}` : ''}`);
@@ -924,7 +964,8 @@ const appliquer = (etatRecu, action, maintenant) => {
             const contactAvant = action.contactAvant ? heureValide(action.contactAvant) : null;
             if (contactAvant && contactAvant <= heure) throw refus('L\'heure limite du premier appel doit être après la sortie de l\'eau.');
             const [suivant0, avant] = sortirDeLEau(etat, q, heure);
-            const suivant = remplacerEquipe(suivant0, { ...q, etapes: [...q.etapes, { type: 'sort', siphon: pos.siphon, cote, apres, heure, contactAvant, avant }] });
+            const qm = mesurerDernierePlongee(q, action.mesures);
+            const suivant = remplacerEquipe(suivant0, { ...qm, etapes: [...qm.etapes, { type: 'sort', siphon: pos.siphon, cote, apres, heure, contactAvant, avant }] });
             const ou = cote === 'apres' ? `sortie de l'eau après le ${nomSiphon(etat, pos.siphon)}` : `ressortie entre le ${nomSiphon(etat, apres)} et le ${nomSiphon(etat, pos.siphon)}`;
             return ecrireMC(suivant, heure, 'Équipes',
                 `Équipe PL ${q.numero} : ${ou} à ${heureLisible(heure)}, dans l'exondé${contactAvant ? ` (premier appel attendu avant ${heureLisible(contactAvant)})` : ''}`);
@@ -942,7 +983,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             const sortieEstimee = action.heureSortieEstimee ? heureValide(action.heureSortieEstimee) : null;
             if (!sortieEstimee) throw refus('Indiquez l\'heure de fin de plongée estimée.');
             if (sortieEstimee <= heure) throw refus('La fin de plongée estimée doit être après le début de la plongée.');
-            const etatS = nommerSiphon(etat, siphon, action.nomSiphon);
+            const etatS = profondeurSiphon(nommerSiphon(etat, siphon, action.nomSiphon), siphon, action.profondeurSiphon);
             const suivant = remplacerEquipe(etatS, { ...q, heureSortieEstimee: sortieEstimee,
                 etapes: [...q.etapes, { type: 'plonge', siphon, sens, heure, heureSortieEstimee: sortieEstimee, avant: q.heureSortieEstimee }] });
             return ecrireMC(suivant, heure, 'Équipes',
@@ -964,6 +1005,33 @@ const appliquer = (etatRecu, action, maintenant) => {
             const suivant = remplacerEquipe(etat, { ...q, etapes: [...q.etapes.slice(0, -1), { ...e, contactAvant: prochain, repere: heure, nouvelles: { heure, texte } }] });
             return ecrireMC(suivant, heure, 'Équipes',
                 `Équipe PL ${q.numero} : nouvelles reçues à ${heureLisible(heure)}${texte ? ` : ${texte}` : ''}${prochain ? ` (prochain appel attendu avant ${heureLisible(prochain)})` : ''}`);
+        }
+
+        // Nom et profondeur maximale connue d'un siphon (onglet Temps des plongeurs)
+        case 'siphon-modifier': {
+            const n = Number(action.numero);
+            if (!Number.isInteger(n) || n < 1 || n > 50) throw refus('Numéro de siphon invalide.');
+            const siphons = { ...(etat.siphons || {}) };
+            if ('nom' in action) { if (texteNet(action.nom)) siphons[n] = texteNet(action.nom); else delete siphons[n]; }
+            return profondeurSiphon({ ...etat, siphons }, n, action.profondeur);
+        }
+        // Profondeur et durée lues sur l'ordinateur des plongeurs, pour une plongée (index : étape « plonge » de l'équipe)
+        case 'equipe-mesures': {
+            const q = trouverEquipe(etat, action.id);
+            const e = (q.etapes || [])[action.index];
+            if (!e || e.type !== 'plonge') throw refus('Plongée introuvable.');
+            const etapes = [...q.etapes];
+            etapes[action.index] = { ...e, mesures: nettoyerMesures(q, action.mesures, e.mesures) };
+            return remplacerEquipe(etat, { ...q, etapes });
+        }
+        // Note sur ce que fait l'équipe dans l'exondé (index : étape « sort » de l'équipe)
+        case 'equipe-note-exonde': {
+            const q = trouverEquipe(etat, action.id);
+            const e = (q.etapes || [])[action.index];
+            if (!e || e.type !== 'sort' || !e.apres) throw refus('Passage dans l\'exondé introuvable.');
+            const etapes = [...q.etapes];
+            etapes[action.index] = { ...e, note: texteNet(action.note).slice(0, 200) };
+            return remplacerEquipe(etat, { ...q, etapes });
         }
 
         case 'siphon-nommer': {
