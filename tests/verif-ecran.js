@@ -87,7 +87,7 @@ const SORTIE = path.join(__dirname, 'sortie');
         });
 
         await ok('main courante plongée : ligne Gaz à envoyer au PC', async () => {
-            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.getByRole('tab', { name: '📋 Main courante' }).click();
             await page.getByLabel('Catégorie').selectOption('Gaz');
             await page.getByPlaceholder('Ce qui se passe…').fill('Bloc 7 analysé 18/45, prêt');
             await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
@@ -200,7 +200,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             await ligne.getByText('Prêt').waitFor();
             await page.locator('tr', { hasText: 'G1' }).getByText('Validée').waitFor();
             await photo('07-bouteilles-et-gaz');
-            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.getByRole('tab', { name: '📋 Main courante' }).click();
             await page.locator('td', { hasText: 'Bloc 7 : Trimix 18/45 fabriqué pour Luc MARTIN' }).waitFor();
         });
 
@@ -231,7 +231,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             await ligne.getByRole('button', { name: 'Sortie' }).click();
             await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
             await ligne.locator('.badge', { hasText: 'Sortie' }).waitFor();
-            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.getByRole('tab', { name: '📋 Main courante' }).click();
             await page.locator('td', { hasText: /^Charge 1 sortie à \d\d:\d\d : Relais S1 \(blocs 7, L2\) → Siphon 1, Déposer$/ }).waitFor();
         });
 
@@ -325,7 +325,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             await fenetre().getByRole('button', { name: 'Enregistrer la fin' }).click();
             await carte.locator('.badge', { hasText: 'Plongée finie' }).waitFor();
             assert.strictEqual(await page.locator('.bandeau-retard').count(), 0);
-            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.getByRole('tab', { name: '📋 Main courante' }).click();
             await page.locator('td', { hasText: /^Équipe PL 2 : ressortie au départ, fin de plongée à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
         });
 
@@ -371,7 +371,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.getByLabel('Chercher un caisson').fill('');
             await page.getByText(/16 caissons sur 17 à vérifier/).waitFor();
             await photo('15-caissons');
-            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.getByRole('tab', { name: '📋 Main courante' }).click();
             const ligne = page.locator('tr', { hasText: 'Appel au caisson hyperbare de BESANÇON (C.H.R.U. Jean Minjoz) : caisson disponible, arrivée prévue 18h' });
             assert.ok((await ligne.innerText()).includes('À envoyer au PC'));
         });

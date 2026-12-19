@@ -104,7 +104,7 @@ const CODE = '135790';
         });
 
         await ok('ligne Gaz envoyée au PC', async () => {
-            await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
+            await page.getByRole('tab', { name: '📋 Main courante' }).click();
             await page.getByLabel('Catégorie').selectOption('Gaz');
             await page.getByPlaceholder('Ce qui se passe…').fill('Bloc 7 analysé 18/45, prêt');
             await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();

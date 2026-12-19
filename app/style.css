@@ -34,6 +34,21 @@ h2 { font-size: 1.1rem; margin: 22px 0 10px; color: var(--bleu); }
 .onglets button { border: 0; background: none; font: inherit; padding: 10px 16px; cursor: pointer; color: var(--gris); border-bottom: 3px solid transparent; margin-bottom: -2px; }
 .onglets button[aria-selected="true"], .onglets button[aria-pressed="true"] { color: var(--bleu); border-bottom-color: var(--bleu); font-weight: 600; }
 .onglets.petits { margin-top: 0; }
+/* Onglets du secours en trois parties colorées : Contrôle, Opérationnel, Informations */
+.onglets.groupes { gap: 10px; border-bottom: 0; flex-wrap: wrap; align-items: stretch; }
+.groupe-onglets { --c: var(--bleu); --c-clair: var(--bleu-clair); display: flex; flex-direction: column; border-radius: 10px 10px 0 0;
+    border-bottom: 3px solid var(--c); background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+.groupe-onglets.controle { --c: #b45309; --c-clair: #fef3c7; }
+.groupe-onglets.operationnel { --c: #0e7490; --c-clair: #cffafe; }
+.groupe-onglets.informations { --c: #6d28d9; --c-clair: #ede9fe; }
+.groupe-onglets .titre-groupe { background: var(--c); color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    padding: 3px 12px; border-radius: 10px 10px 0 0; }
+.groupe-onglets [role="tablist"] { display: flex; gap: 2px; padding: 0 4px; }
+.groupe-onglets button { border: 0; background: none; font: inherit; padding: 9px 13px; cursor: pointer; color: var(--gris);
+    border-bottom: 3px solid transparent; margin-bottom: -3px; }
+.groupe-onglets button:hover { color: var(--c); background: var(--c-clair); }
+.groupe-onglets button[aria-selected="true"] { color: var(--c); background: var(--c-clair); border-bottom-color: var(--c); font-weight: 600; }
+.groupe-onglets.actif { box-shadow: 0 2px 6px rgba(15, 23, 42, .12); }
 
 .bascule { display: inline-flex; border: 1px solid var(--bord); border-radius: 8px; overflow: hidden; }
 .bascule button { border: 0; background: #fff; font: inherit; padding: 7px 14px; cursor: pointer; }

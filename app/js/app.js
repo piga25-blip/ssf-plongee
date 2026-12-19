@@ -4166,14 +4166,17 @@ const FenetreLiaison = ({
 };
 // ---- Secours.jsx
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [['participants', '🤿 Plongeurs et porteurs'], ['equipes', '🌊 Équipes plongée'], ['gaz', '🧪 Bouteilles et gaz'], ['charges', '📦 Charges'], ['materiel', '🧰 Matériel'], ['caissons', '🏥 Caissons'], ['mc', '📋 Main courante plongée']];
+// Onglets en trois parties, chacune de sa couleur : ce qu'on vérifie avant d'engager, ce qu'on suit
+// pendant le secours, ce qu'on consigne ou consulte
+const GROUPES_ONGLETS = [['controle', 'Contrôle', [['participants', '🤿 Plongeurs et porteurs'], ['gaz', '🧪 Bouteilles et gaz'], ['materiel', '🧰 Matériel']]], ['operationnel', 'Opérationnel', [['equipes', '🌊 Équipes plongée'], ['charges', '📦 Charges']]], ['informations', 'Informations', [['mc', '📋 Main courante'], ['caissons', '🏥 Caissons']]]];
+const ONGLETS = GROUPES_ONGLETS.flatMap(([,, o]) => o);
 const Secours = ({
   id,
   onRetour,
   montrer
 }) => {
   const [etat, setEtat] = useState(null);
-  const [onglet, setOnglet] = useState('participants');
+  const [onglet, setOnglet] = useState(null);
   const [infos, setInfos] = useState(null); // édition de l'en-tête
   const [sauvegardes, setSauvegardes] = useState(null);
   const maintenant = useMaintenant(15000);
@@ -4199,7 +4202,12 @@ const Secours = ({
     setEtat(nouveau);
     return nouveau;
   }, [id]);
-  if (!etat) return /*#__PURE__*/React.createElement("div", {
+
+  // À l'ouverture : les équipes si une est en plongée ou dans l'exondé, sinon les plongeurs et porteurs
+  useEffect(() => {
+    if (etat && !onglet) setOnglet((etat.equipes || []).some(q => q.entree && !q.sortie) ? 'equipes' : 'participants');
+  }, [etat, onglet]);
+  if (!etat || !onglet) return /*#__PURE__*/React.createElement("div", {
     className: "page"
   }, /*#__PURE__*/React.createElement("p", null, "Chargement\u2026"));
   const s = etat.secours;
@@ -4303,15 +4311,22 @@ const Secours = ({
     className: "btn petit",
     onClick: () => setOnglet('equipes')
   }, "Voir les \xE9quipes"))), /*#__PURE__*/React.createElement("div", {
-    className: "onglets non-imprime",
-    role: "tablist"
-  }, ONGLETS.map(([k, l]) => /*#__PURE__*/React.createElement("button", {
+    className: "onglets groupes non-imprime"
+  }, GROUPES_ONGLETS.map(([g, titre, liste]) => /*#__PURE__*/React.createElement("div", {
+    key: g,
+    className: `groupe-onglets ${g}${liste.some(([k]) => k === onglet) ? ' actif' : ''}`
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "titre-groupe"
+  }, titre), /*#__PURE__*/React.createElement("div", {
+    role: "tablist",
+    "aria-label": titre
+  }, liste.map(([k, l]) => /*#__PURE__*/React.createElement("button", {
     key: k,
     type: "button",
     role: "tab",
     "aria-selected": onglet === k,
     onClick: () => setOnglet(k)
-  }, l))), onglet === 'participants' && /*#__PURE__*/React.createElement(Participants, {
+  }, l)))))), onglet === 'participants' && /*#__PURE__*/React.createElement(Participants, {
     etat: etat,
     agir: agir,
     montrer: montrer,

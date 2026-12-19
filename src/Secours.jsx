@@ -1,17 +1,26 @@
 // Page d'un secours : en-tête, onglets, sauvegardes, export, impression, clôture
-const ONGLETS = [
-    ['participants', '🤿 Plongeurs et porteurs'],
-    ['equipes', '🌊 Équipes plongée'],
-    ['gaz', '🧪 Bouteilles et gaz'],
-    ['charges', '📦 Charges'],
-    ['materiel', '🧰 Matériel'],
-    ['caissons', '🏥 Caissons'],
-    ['mc', '📋 Main courante plongée'],
+// Onglets en trois parties, chacune de sa couleur : ce qu'on vérifie avant d'engager, ce qu'on suit
+// pendant le secours, ce qu'on consigne ou consulte
+const GROUPES_ONGLETS = [
+    ['controle', 'Contrôle', [
+        ['participants', '🤿 Plongeurs et porteurs'],
+        ['gaz', '🧪 Bouteilles et gaz'],
+        ['materiel', '🧰 Matériel'],
+    ]],
+    ['operationnel', 'Opérationnel', [
+        ['equipes', '🌊 Équipes plongée'],
+        ['charges', '📦 Charges'],
+    ]],
+    ['informations', 'Informations', [
+        ['mc', '📋 Main courante'],
+        ['caissons', '🏥 Caissons'],
+    ]],
 ];
+const ONGLETS = GROUPES_ONGLETS.flatMap(([, , o]) => o);
 
 const Secours = ({ id, onRetour, montrer }) => {
     const [etat, setEtat] = useState(null);
-    const [onglet, setOnglet] = useState('participants');
+    const [onglet, setOnglet] = useState(null);
     const [infos, setInfos] = useState(null);           // édition de l'en-tête
     const [sauvegardes, setSauvegardes] = useState(null);
     const maintenant = useMaintenant(15000);
@@ -32,7 +41,12 @@ const Secours = ({ id, onRetour, montrer }) => {
         return nouveau;
     }, [id]);
 
-    if (!etat) return <div className="page"><p>Chargement…</p></div>;
+    // À l'ouverture : les équipes si une est en plongée ou dans l'exondé, sinon les plongeurs et porteurs
+    useEffect(() => {
+        if (etat && !onglet) setOnglet((etat.equipes || []).some(q => q.entree && !q.sortie) ? 'equipes' : 'participants');
+    }, [etat, onglet]);
+
+    if (!etat || !onglet) return <div className="page"><p>Chargement…</p></div>;
     const s = etat.secours;
     const verrouille = !!s.cloture;
 
@@ -78,8 +92,15 @@ const Secours = ({ id, onRetour, montrer }) => {
                     {onglet !== 'equipes' && <button type="button" className="btn petit" onClick={() => setOnglet('equipes')}>Voir les équipes</button>}
                 </div>
             ))}
-            <div className="onglets non-imprime" role="tablist">
-                {ONGLETS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}>{l}</button>)}
+            <div className="onglets groupes non-imprime">
+                {GROUPES_ONGLETS.map(([g, titre, liste]) => (
+                    <div key={g} className={`groupe-onglets ${g}${liste.some(([k]) => k === onglet) ? ' actif' : ''}`}>
+                        <div className="titre-groupe">{titre}</div>
+                        <div role="tablist" aria-label={titre}>
+                            {liste.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}>{l}</button>)}
+                        </div>
+                    </div>
+                ))}
             </div>
             {onglet === 'participants' && <Participants etat={etat} agir={agir} montrer={montrer} verrouille={verrouille}
                 sauveteursPC={liaison && liaison.actif && liaison.secoursId === id && liaison.statut === 'connectee' ? liaison.sauveteursPC : null}

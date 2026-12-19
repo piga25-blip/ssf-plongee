@@ -77,6 +77,12 @@ Aucun calcul de décompression.
 - Sans liaison (ou nouvelles venues autrement) : « 📞 Nouvelles reçues » dans l'exondé (heure, texte, prochain appel attendu facultatif ; action `equipe-nouvelles`, ligne Équipes) éteint l'alerte ; elle reprend si le prochain appel n'arrive pas à temps.
 - « ↶ » annule la dernière étape. Chaque étape écrit sa ligne Équipes, envoyée au PC.
 
+## Onglets en trois parties (19/12/2026)
+
+- Les onglets du secours sont regroupés (`GROUPES_ONGLETS` de `src/Secours.jsx`), chaque partie de sa couleur : **Contrôle** (orange : Plongeurs et porteurs, Bouteilles et gaz, Matériel), **Opérationnel** (bleu-vert : Équipes plongée, Charges), **Informations** (violet : Main courante, Caissons).
+- « Main courante plongée » devient « Main courante ».
+- Un secours avec une équipe en plongée ou dans l'exondé s'ouvre sur les équipes ; sinon sur les plongeurs et porteurs.
+
 ## Matériel commun et caissons (lot 6)
 
 - Onglet « 🧰 Matériel » (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire, modifiables sur place. La **liste type** (la malle plongée) est gardée sur le poste (`materiel-type.json`) : « 📤 Enregistrer comme liste type », puis « 📥 Reprendre la liste type » dans un autre secours (sans doublon).

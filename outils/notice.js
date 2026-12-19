@@ -82,6 +82,7 @@ const contenu = [
     puce('**Caissons hyperbares** : l\'annuaire SSF 079 (voir chapitre 10).'),
     puce('**Importer un secours** : reprendre un secours exporté depuis un autre poste.'),
     p('En haut de chaque secours : **📡 PC** (liaison), **Sauvegarder** et **Sauvegardes**, **Exporter**, **Imprimer**, et **Clôturer** à la fin du secours (le secours passe alors en lecture seule).'),
+    p('Les onglets du secours sont rangés en trois parties, chacune de sa couleur : **Contrôle** (orange : 🤿 Plongeurs et porteurs, 🧪 Bouteilles et gaz, 🧰 Matériel), ce qu\'on vérifie avant d\'engager ; **Opérationnel** (bleu-vert : 🌊 Équipes plongée, 📦 Charges), ce qu\'on suit pendant le secours ; **Informations** (violet : 📋 Main courante, 🏥 Caissons), ce qu\'on consigne ou consulte. Un secours avec une équipe en plongée ou dans l\'exondé s\'ouvre directement sur les équipes.'),
 
     h1('4. Fichier des plongeurs'),
     p('Le fichier permanent garde la fiche de chaque plongeur : identité, club ou département, niveau et qualifications (air, nitrox, trimix, recycleur…), date du certificat médical, personne à prévenir. Il évite de tout ressaisir à chaque secours.'),
@@ -152,7 +153,7 @@ const contenu = [
     attention('En cas d\'accident de plongée, alerter d\'abord le **15 (SAMU)** : c\'est lui qui oriente vers le caisson.'),
 
     h1('11. Main courante plongée (SSF 092)'),
-    p('Onglet **📋 Main courante plongée** : toutes les lignes du poste plongée, numérotées PLG-001, PLG-002…, avec leur catégorie (Plongeurs, Équipes, Gaz, Charges, Incident, Divers). La plupart sont écrites automatiquement ; on peut aussi en ajouter à la main. Une ligne corrigée garde son ancien texte.'),
+    p('Onglet **📋 Main courante** : toutes les lignes du poste plongée, numérotées PLG-001, PLG-002…, avec leur catégorie (Plongeurs, Équipes, Gaz, Charges, Incident, Divers). La plupart sont écrites automatiquement ; on peut aussi en ajouter à la main. Une ligne corrigée garde son ancien texte.'),
     ...image('04-main-courante.png', 'Main courante plongée'),
     p('Les lignes Équipes, Gaz, Charges et Incident sont envoyées au PC quand la liaison est active ; la colonne d\'envoi indique si elles sont en attente ou reçues par le PC.'),
 
