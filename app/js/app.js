@@ -2553,7 +2553,9 @@ const positionEquipe = q => {
     ou: 'exonde',
     apres: e.apres,
     depuis: e.heure,
-    contactAvant: e.contactAvant
+    contactAvant: e.contactAvant,
+    repere: e.repere || e.heure,
+    nouvelles: e.nouvelles || null
   };
 };
 const dansLExonde = q => positionEquipe(q).ou === 'exonde';
@@ -2569,11 +2571,11 @@ const alerteEquipe = (q, maintenant, contacts = {}) => {
   const t = Math.max(Number(maintenant), Date.now());
   const pos = positionEquipe(q);
   if (pos.ou === 'exonde') {
-    if (!pos.contactAvant || t <= new Date(pos.contactAvant) || contactDepuis(contacts[q.numero], pos.depuis)) return null;
+    if (!pos.contactAvant || t <= new Date(pos.contactAvant) || contactDepuis(contacts[q.numero], pos.repere)) return null;
     return {
       type: 'nouvelles',
       depuis: t - new Date(pos.contactAvant),
-      texte: `sans nouvelles depuis la sortie de l'eau de ${heureCourte(pos.depuis)} (après le S${pos.apres}), premier appel attendu avant ${heureCourte(pos.contactAvant)}`
+      texte: pos.nouvelles ? `sans nouvelles depuis ${heureCourte(pos.repere)} (dans l'exondé après le S${pos.apres}), appel attendu avant ${heureCourte(pos.contactAvant)}` : `sans nouvelles depuis la sortie de l'eau de ${heureCourte(pos.depuis)} (après le S${pos.apres}), premier appel attendu avant ${heureCourte(pos.contactAvant)}`
     };
   }
   if (!q.heureSortieEstimee || t <= new Date(q.heureSortieEstimee)) return null;
@@ -3106,6 +3108,7 @@ const Equipes = ({
   const [fiche, setFiche] = useState(null); // { id } ou { nouvelle: true }
   const [entree, setEntree] = useState(null); // { id, heure, sortieEstimee }
   const [sortie, setSortie] = useState(null); // { id, heure, conclusion }
+  const [nouvelles, setNouvelles] = useState(null); // { id, heure, texte, prochainAvant }
   const [points, setPoints] = useState(null); // id de l'équipe dont on coche les points facultatifs
   const [sortEau, setSortEau] = useState(null); // { id, cote, titre, heure, contactAvant } : sortie de l'eau en cours de parcours
   const [plonge, setPlonge] = useState(null); // { id, sens, siphon, titre, heure, sortieEstimee, nomSiphon }
@@ -3162,6 +3165,16 @@ const Equipes = ({
     montrer('Plongée notée');
     setPlonge(null);
   }).catch(e => montrer(e.message, 'erreur'));
+  const noterNouvelles = () => agir({
+    type: 'equipe-nouvelles',
+    id: nouvelles.id,
+    heure: depuisChampHeure(nouvelles.heure),
+    texte: nouvelles.texte,
+    prochainAvant: nouvelles.prochainAvant ? depuisChampHeure(nouvelles.prochainAvant) : null
+  }).then(() => {
+    montrer('Nouvelles notées');
+    setNouvelles(null);
+  }).catch(e => montrer(e.message, 'erreur'));
   const ouvrirSortEau = (q, cote, titre) => setSortEau({
     id: q.id,
     cote,
@@ -3199,7 +3212,12 @@ const Equipes = ({
     }
     if (pos.ou === 'exonde') {
       const k = pos.apres;
-      return [[`🤿 Replonge le S${k} (retour)`, () => ouvrirPlonge(q, 'retour', k, `Replonge le S${k} (retour)`), true], [`🤿 Plonge le S${k + 1} (aller)`, () => ouvrirPlonge(q, 'aller', k + 1, `Plonge le S${k + 1} (aller)`), false]];
+      return [['📞 Nouvelles reçues', () => setNouvelles({
+        id: q.id,
+        heure: versChampHeure(),
+        texte: '',
+        prochainAvant: ''
+      }), !!alerteEquipe(q, maintenant, contactsPC)], [`🤿 Replonge le S${k} (retour)`, () => ouvrirPlonge(q, 'retour', k, `Replonge le S${k} (retour)`), !alerteEquipe(q, maintenant, contactsPC)], [`🤿 Plonge le S${k + 1} (aller)`, () => ouvrirPlonge(q, 'aller', k + 1, `Plonge le S${k + 1} (aller)`), false]];
     }
     return [];
   };
@@ -3297,7 +3315,9 @@ const Equipes = ({
       q: q
     }), !q.sortie && /*#__PURE__*/React.createElement("p", {
       className: 'ou-equipe' + (exondee ? ' exonde' : '')
-    }, ouEstLEquipe(etat, pos), exondee ? ` depuis ${heureCourte(pos.depuis)}${pos.contactAvant ? ` · premier appel attendu avant ${heureCourte(pos.contactAvant)}` : ''}` : ''), (q.etapes || []).length > 1 && /*#__PURE__*/React.createElement("p", {
+    }, ouEstLEquipe(etat, pos), exondee ? ` depuis ${heureCourte(pos.depuis)}${pos.contactAvant ? ` · ${pos.nouvelles ? 'prochain' : 'premier'} appel attendu avant ${heureCourte(pos.contactAvant)}` : ''}` : ''), exondee && pos.nouvelles && /*#__PURE__*/React.createElement("p", {
+      className: "contact-pc recent"
+    }, "\uD83D\uDCDE Nouvelles re\xE7ues \xE0 ", heureCourte(pos.nouvelles.heure), pos.nouvelles.texte ? ` : ${pos.nouvelles.texte}` : ''), (q.etapes || []).length > 1 && /*#__PURE__*/React.createElement("p", {
       className: "discret-texte etapes-equipe"
     }, q.etapes.map(e => `${heureCourte(e.heure)} ${ETAPE_LISIBLE(e)}`).join(' · '))), q.entree && contact && (!q.sortie || contact.heure >= q.entree) && contact.heure >= q.entree && /*#__PURE__*/React.createElement("p", {
       className: 'contact-pc' + (exondee && contactDepuis(contact, pos.depuis) ? ' recent' : '')
@@ -3403,7 +3423,52 @@ const Equipes = ({
     key: i
   }, a)))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), qPoints && /*#__PURE__*/React.createElement(Fenetre, {
+  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), nouvelles && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe PL ${equipes.find(q => q.id === nouvelles.id).numero} : nouvelles reçues`,
+    onFermer: () => setNouvelles(null),
+    pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "espace"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn",
+      onClick: () => setNouvelles(null)
+    }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn principal",
+      onClick: noterNouvelles
+    }, "Enregistrer les nouvelles"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Heure des nouvelles"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: nouvelles.heure,
+    onChange: e => setNouvelles({
+      ...nouvelles,
+      heure: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
+    label: "Prochain appel attendu avant (facultatif)"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "datetime-local",
+    value: nouvelles.prochainAvant,
+    onChange: e => setNouvelles({
+      ...nouvelles,
+      prochainAvant: e.target.value
+    })
+  }))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Nouvelles (facultatif)"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: nouvelles.texte,
+    onChange: e => setNouvelles({
+      ...nouvelles,
+      texte: e.target.value
+    }),
+    placeholder: "ex. : appel du point phone C, tout va bien, poursuit vers le S2"
+  })), /*#__PURE__*/React.createElement("p", {
+    className: "aide"
+  }, "L'alerte \xAB sans nouvelles \xBB s'\xE9teint. Si vous fixez un prochain appel, elle reprendra s'il n'arrive pas \xE0 temps. Avec la liaison, un appel de l'\xE9quipe not\xE9 au PC depuis un point phone fait le m\xEAme effet tout seul.")), qPoints && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Équipe PL ${qPoints.numero} : points à cocher (facultatif)`,
     onFermer: () => setPoints(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {

@@ -295,7 +295,7 @@ const positionEquipe = (q) => {
     const e = (q.etapes || []).length ? q.etapes[q.etapes.length - 1] : null;
     if (!e) return { ou: 'eau', siphon: 1, sens: 'aller' };           // équipe entrée avant le suivi par siphon
     if (e.type === 'plonge') return { ou: 'eau', siphon: e.siphon, sens: e.sens };
-    return { ou: 'exonde', apres: e.apres, depuis: e.heure, contactAvant: e.contactAvant };
+    return { ou: 'exonde', apres: e.apres, depuis: e.heure, contactAvant: e.contactAvant, repere: e.repere || e.heure, nouvelles: e.nouvelles || null };
 };
 const dansLExonde = (q) => positionEquipe(q).ou === 'exonde';
 const derniereHeureEquipe = (q) => [q.entree, ...(q.etapes || []).map(e => e.heure)].filter(Boolean).sort().pop();
@@ -923,6 +923,23 @@ const appliquer = (etatRecu, action, maintenant) => {
                 etapes: [...q.etapes, { type: 'plonge', siphon, sens, heure, heureSortieEstimee: sortieEstimee, avant: q.heureSortieEstimee }] });
             return ecrireMC(suivant, heure, 'Équipes',
                 `Équipe PL ${q.numero} : ${sens === 'aller' ? 'plonge' : 'replonge'} le ${nomSiphon(etatS, siphon)} (${sens}) à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})`);
+        }
+
+        // Nouvelles de l'équipe dans l'exondé (appel, message, retour d'un porteur…) : éteint l'alerte « sans nouvelles » ;
+        // un prochain appel attendu peut être fixé (l'alerte reprend s'il n'arrive pas)
+        case 'equipe-nouvelles': {
+            const q = trouverEquipe(etat, action.id);
+            const pos = positionEquipe(q);
+            if (pos.ou !== 'exonde') throw refus(`L'équipe PL ${q.numero} n'est pas dans l'exondé.`);
+            const heure = heureValide(action.heure, maintenant);
+            if (heure < pos.depuis) throw refus('Les nouvelles sont avant la sortie de l\'eau.');
+            const prochain = action.prochainAvant ? heureValide(action.prochainAvant) : null;
+            if (prochain && prochain <= heure) throw refus('Le prochain appel attendu doit être après ces nouvelles.');
+            const texte = texteNet(action.texte);
+            const e = q.etapes[q.etapes.length - 1];
+            const suivant = remplacerEquipe(etat, { ...q, etapes: [...q.etapes.slice(0, -1), { ...e, contactAvant: prochain, repere: heure, nouvelles: { heure, texte } }] });
+            return ecrireMC(suivant, heure, 'Équipes',
+                `Équipe PL ${q.numero} : nouvelles reçues à ${heureLisible(heure)}${texte ? ` : ${texte}` : ''}${prochain ? ` (prochain appel attendu avant ${heureLisible(prochain)})` : ''}`);
         }
 
         case 'siphon-nommer': {

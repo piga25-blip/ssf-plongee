@@ -103,7 +103,13 @@ ok('parcours siphon par siphon : S1 aller, exondé, S2 aller et retour, retour p
     assert.deepStrictEqual(ou(), { ou: 'eau', siphon: 1, sens: 'aller' });
     assert.deepStrictEqual(e.participants.slice(0, 2).map(p => p.derniereSortie), avant);
     e = appliquer(e, { type: 'equipe-sort', id, cote: 'apres', heure: T('12:20') }, T('12:23'));
-    // S2 à l'aller, demi-tour : ressort entre le S1 et le S2
+    // nouvelles reçues : alerte éteinte, prochain appel attendu
+    refuse(() => appliquer(e, { type: 'equipe-nouvelles', id, heure: T('12:10') }, T('12:30')), 'avant la sortie');
+    refuse(() => appliquer(e, { type: 'equipe-nouvelles', id, heure: T('12:40'), prochainAvant: T('12:30') }, T('12:40')), 'prochain appel');
+    e = appliquer(e, { type: 'equipe-nouvelles', id, heure: T('12:40'), texte: 'tout va bien', prochainAvant: T('14:00') }, T('12:40'));
+    assert.strictEqual(ou().repere, T('12:40')); assert.strictEqual(ou().contactAvant, T('14:00'));
+    assert.ok(derniere().startsWith('Équipe PL 3 : nouvelles reçues à ') && derniere().includes(': tout va bien (prochain appel attendu avant '), derniere());
+        // S2 à l'aller, demi-tour : ressort entre le S1 et le S2
     refuse(() => appliquer(e, { type: 'equipe-plonge', id, sens: 'aller', heure: T('13:00') }, T('13:00')), 'fin de plongée estimée');
     e = appliquer(e, { type: 'equipe-plonge', id, sens: 'aller', heure: T('13:00'), heureSortieEstimee: T('13:30') }, T('13:00'));
     assert.deepStrictEqual(ou(), { ou: 'eau', siphon: 2, sens: 'aller' });
@@ -144,7 +150,7 @@ ok('équipes d\'avant le parcours par siphon reprises au chargement (sans étape
     const sans = completerEtat({ equipes: [ancienne] }).equipes[0];
     assert.deepStrictEqual(positionEquipe(sans), { ou: 'eau', siphon: 1, sens: 'aller' });
     const emergee = completerEtat({ equipes: [{ ...ancienne, etapes: [{ type: 'emersion', heure: T('14:50'), lieu: '', contactAvant: T('14:51'), avant: { P2: null } }] }] }).equipes[0];
-    assert.deepStrictEqual(positionEquipe(emergee), { ou: 'exonde', apres: 1, depuis: T('14:50'), contactAvant: T('14:51') });
+    assert.deepStrictEqual(positionEquipe(emergee), { ou: 'exonde', apres: 1, depuis: T('14:50'), contactAvant: T('14:51'), repere: T('14:50'), nouvelles: null });
     assert.strictEqual(emergee.etapes.length, 2);
     const revenue = completerEtat({ equipes: [{ ...ancienne, etapes: [{ type: 'emersion', heure: T('14:50') }, { type: 'replongee', heure: T('15:30'), heureSortieEstimee: T('16:00'), avant: T('14:55') }] }] }).equipes[0];
     assert.deepStrictEqual(positionEquipe(revenue), { ou: 'eau', siphon: 1, sens: 'retour' });

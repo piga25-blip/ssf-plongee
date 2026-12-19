@@ -74,6 +74,7 @@ Aucun calcul de décompression.
 - Chaque plongée a sa fin estimée (alerte « en retard ») ; chaque sortie dans l'exondé démarre l'intervalle de surface et peut fixer l'heure limite du premier appel (alerte « sans nouvelles »).
 - Les siphons s'appellent S1, S2…, avec un nom facultatif retenu pour tout le secours (`siphons`).
 - Liaison : le dernier appel de chaque équipe depuis un point phone, noté au PC, s'affiche sur la carte et éteint « sans nouvelles ».
+- Sans liaison (ou nouvelles venues autrement) : « 📞 Nouvelles reçues » dans l'exondé (heure, texte, prochain appel attendu facultatif ; action `equipe-nouvelles`, ligne Équipes) éteint l'alerte ; elle reprend si le prochain appel n'arrive pas à temps.
 - « ↶ » annule la dernière étape. Chaque étape écrit sa ligne Équipes, envoyée au PC.
 
 ## Matériel commun et caissons (lot 6)
