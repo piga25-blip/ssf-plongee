@@ -12,6 +12,8 @@
 // Le PC envoie aussi son état : on en garde la liste de ses équipes (n° d'équipe PL = n° du PC) et
 // celle des sauveteurs sur site (arrivés et pas repartis), avec leurs spécialités (« Plongeur »…),
 // tenues à jour avec les actions reçues du PC.
+// Exercice ou secours réel : le type du dossier ouvert au PC (missionInfo.typeSecours, « exercice » ou non)
+// doit être celui du secours de SSF Plongée ; sinon rien ne part (les lignes attendent) et l'écran le signale.
 //
 // Réglages (liaison.json dans le dossier des données) : { adresse, code, secoursId, actif, idPoste }.
 
@@ -74,6 +76,7 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
     let erreur = '';
     let role = null;             // saisie | consultation (choisi sur le PC)
     let secoursPC = null;        // nom du secours ouvert au PC
+    let typePC = null;           // 'exercice' | 'reel' : type du dossier ouvert au PC (null : pas encore connu)
     let equipesPC = [];          // [{ id, numero, nom, mission, active }]
     let annuairePC = new Map();  // id → { name, role, SSF } (liste des sauveteurs du PC)
     let surSite = new Set();     // ids des sauveteurs arrivés et pas repartis
@@ -95,9 +98,16 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
         const planning = (donnees && donnees.planning) || {};
         const parti = (id) => { const l = (planning[id] || []).filter(v => v && v !== 'nondef' && v !== 'effacer'); return l[l.length - 1] === 'quitter_secours'; };
         surSite = new Set(((donnees && donnees.activeSauveteurIds) || []).filter(id => !parti(id)));
-        const m = donnees && donnees.missionInfo;
-        secoursPC = m ? [m.nomCavite, m.commune].filter(Boolean).join(' — ') || null : null;
+        lireMission(donnees && donnees.missionInfo);
     };
+    const lireMission = (m) => {
+        secoursPC = m ? [m.nomCavite, m.commune].filter(Boolean).join(' — ') || null : null;
+        typePC = m ? (m.typeSecours === 'exercice' ? 'exercice' : 'reel') : null;
+    };
+    // Type du secours de SSF Plongée relié au PC
+    const typeIci = () => { try { return lireSecours(reglages.secoursId).secours.exercice ? 'exercice' : 'reel'; } catch (e) { return null; } };
+    // Exercice d'un côté, secours réel de l'autre : rien ne part
+    const discordance = () => !!(typePC && reglages.secoursId && typeIci() && typePC !== typeIci());
     // Mise à jour de la liste des équipes avec les actions reçues du PC
     // Appel d'une équipe depuis un point phone : ligne de la main courante du PC avec équipe et point phone
     const noterAppel = (e) => {
@@ -126,6 +136,8 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
         // Lignes du PC (une ligne de progression peut aussi passer par l'affectation au planning ou une insertion)
         if (a && ['MC/AJOUTER', 'MC/INSERER', 'MC/RECOPIER', 'PLANNING/AFFECTER_DEPUIS_MC'].includes(a.type)) noterAppel(a.evenement);
         if (a && a.type === 'MC/AJOUTER_PLUSIEURS') (a.evenements || []).forEach(noterAppel);
+        // Infos du secours modifiées au PC (nom, exercice ou secours réel)
+        if (a && a.type === 'SECOURS/DEFINIR_INFOS') { lireMission(a.missionInfo); pomper(); }
         if (!a || !String(a.type).startsWith('EQUIPES/')) return;
         const ajouter = (t) => { if (t && !equipesPC.some(x => x.id === t.id)) equipesPC = [...equipesPC, { id: t.id, numero: numeroEquipe(t), nom: t.name, mission: t.mission || '', active: true }].filter(x => x.numero !== null).sort((x, y) => x.numero - y.numero); };
         if (a.type === 'EQUIPES/CREER') ajouter(a.equipe);
@@ -144,7 +156,7 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
 
     // Envoie la première ligne en attente (une seule à la fois : l'ordre est gardé)
     const pomper = () => {
-        if (enCours || statut !== 'connectee' || role !== 'saisie') return;
+        if (enCours || statut !== 'connectee' || role !== 'saisie' || discordance()) return;
         const ligne = lignesAEnvoyer().find(l => !refusLignes[l.numero]);
         if (!ligne) return;
         const ref = `plg-${++compteur}`;
@@ -219,6 +231,9 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
         etat: () => ({
             adresse: reglages.adresse, code: reglages.code, secoursId: reglages.secoursId, actif: reglages.actif,
             statut, erreur, role, secoursPC,
+            typePC: statut === 'connectee' ? typePC : null,
+            typeIci: typeIci(),
+            discordance: statut === 'connectee' && discordance(),
             equipesPC: statut === 'connectee' ? equipesPC : [],
             sauveteursPC: statut === 'connectee' ? sauveteursSurSite() : [],
             contactsPC,

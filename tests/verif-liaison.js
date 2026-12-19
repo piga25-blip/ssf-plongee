@@ -192,6 +192,23 @@ const requete = (base, methode, chemin, corps) => new Promise((ok, ko) => {
         await jusqua(async () => (await liaison()).enAttente === 0, 'plus rien en attente');
         ok('PC hors de portée : la ligne attend, puis part au retour du PC');
 
+        // 8. Dossier du PC passé en exercice, secours réel ici : rien ne part, puis tout part une fois revenu en secours
+        l = await liaison();
+        assert.strictEqual(l.typePC, 'reel');
+        assert.strictEqual(l.discordance, false);
+        const infos = (typeSecours) => principal.send(JSON.stringify({ type: 'action', ref: 'i', action: { type: 'SECOURS/DEFINIR_INFOS', missionInfo: { typeSecours, nomCavite: 'Gouffre du Soit', commune: 'Montmahoux' } } }));
+        infos('exercice');
+        await jusqua(async () => (await liaison()).discordance, 'discordance signalée');
+        await action({ type: 'mc-ajouter', categorie: 'Incident', texte: 'Ligne en attente de discordance' });
+        await attendre(500);
+        l = await liaison();
+        assert.deepStrictEqual([l.typePC, l.typeIci, l.enAttente], ['exercice', 'reel', 1]);
+        assert.ok(!lignesPC().some(e => /discordance/.test(e.evenement)), 'rien envoyé au dossier d\'exercice');
+        infos('secours');
+        await jusqua(() => lignesPC().some(e => /discordance/.test(e.evenement)), 'ligne partie une fois les types identiques');
+        assert.strictEqual((await liaison()).discordance, false);
+        ok('exercice d\'un côté, secours réel de l\'autre : rien ne part, les lignes attendent');
+
         // Arrêt de la liaison
         await requete(base, 'POST', '/api/liaison/arreter');
         assert.strictEqual((await liaison()).statut, 'arretee');

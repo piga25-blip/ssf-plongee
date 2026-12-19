@@ -178,6 +178,7 @@ const contenu = [
     h2('Ce qui passe'),
     puce('**Vers le PC** : les lignes Équipes, Gaz, Charges et Incident, une à une et dans l\'ordre, dans la catégorie « 🤿 Plongée » (secrétaire « SSF Plongée », texte « PLG-007 (16:06) · … »). Les incidents arrivent comme messages importants. Les corrections suivent.'),
     puce('**Depuis le PC** : la liste des équipes (pour le numéro PL) et celle des sauveteurs arrivés sur site (pour l\'inscription directe).'),
+    p('**Exercice ou secours réel** : un exercice de SSF Plongée se relie à un exercice ouvert au PC, un secours réel à un secours réel. Si les deux ne correspondent pas, **rien n\'est envoyé** : le badge 📡 et un bandeau rouge le signalent (« Le PC est sur un SECOURS RÉEL, ce poste sur un EXERCICE »). Les lignes attendent et partent dès que le bon dossier est ouvert au PC.'),
     puce('**Jamais** : les données médicales des plongeurs.'),
     h2('Coupure du réseau'),
     p('Si le PC n\'est plus joignable, le badge l\'indique et les lignes **attendent** (« n lignes en attente »). Elles partent toutes seules, dans l\'ordre, dès le retour du réseau. Une ligne reçue deux fois n\'est gardée qu\'une fois au PC.'),

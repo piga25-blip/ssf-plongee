@@ -4285,11 +4285,19 @@ const useLiaison = () => {
   return [liaison, setLiaison];
 };
 
+// Exercice relié à un secours réel au PC, ou l'inverse : texte de l'alerte (rien ne part)
+const LIBELLE_TYPE = {
+  exercice: 'un EXERCICE',
+  reel: 'un SECOURS RÉEL'
+};
+const texteDiscordance = l => `Le PC est sur ${LIBELLE_TYPE[l.typePC]}, ce poste sur ${LIBELLE_TYPE[l.typeIci]} : rien n'est envoyé au PC.`;
+
 // Résumé de l'état pour le secours affiché : [texte, type de badge]
 const resumeLiaison = (l, secoursId) => {
   if (!l || !l.actif) return ['PC : pas de liaison', ''];
   if (l.secoursId !== secoursId) return ['PC : liaison sur un autre secours', ''];
   const attente = l.enAttente ? ` · ${l.enAttente} ligne${l.enAttente > 1 ? 's' : ''} en attente` : '';
+  if (l.statut === 'connectee' && l.discordance) return [`PC : ${l.typePC === 'reel' ? 'secours réel' : 'exercice'} ≠ ${l.typeIci === 'reel' ? 'secours réel' : 'exercice'} ici` + attente, 'alerte'];
   if (l.statut === 'connectee' && l.role !== 'saisie') return ['PC : connecté en consultation' + attente, 'attente'];
   if (l.statut === 'connectee') return [(l.refus.length ? 'PC : ligne refusée' : 'PC : connecté') + attente, l.refus.length ? 'alerte' : 'ok'];
   if (l.statut === 'code') return ['PC : code de session refusé', 'alerte'];
@@ -4337,7 +4345,9 @@ const FenetreLiaison = ({
     }, ici ? 'Se reconnecter' : 'Se connecter au PC'))
   }, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement(Badge, {
     type: type
-  }, resume), ici && l.statut === 'connectee' && l.secoursPC && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 secours ouvert au PC : ", /*#__PURE__*/React.createElement("strong", null, l.secoursPC))), ici && l.statut === 'connectee' && l.role !== 'saisie' && /*#__PURE__*/React.createElement("p", {
+  }, resume), ici && l.statut === 'connectee' && l.secoursPC && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 secours ouvert au PC : ", /*#__PURE__*/React.createElement("strong", null, l.secoursPC))), ici && l.discordance && /*#__PURE__*/React.createElement("p", {
+    className: "avertissement"
+  }, "\u26A0 ", texteDiscordance(l), " Ouvrez au PC le bon dossier, ou reliez ce PC \xE0 un autre secours de SSF Plong\xE9e. Les lignes attendent et partiront d\xE8s que les deux correspondent."), ici && l.statut === 'connectee' && l.role !== 'saisie' && /*#__PURE__*/React.createElement("p", {
     className: "avertissement"
   }, "Au PC, ouvrez \xAB \uD83C\uDF10 Mode r\xE9seau \xBB et mettez le poste \xAB SSF Plong\xE9e \xBB en ", /*#__PURE__*/React.createElement("strong", null, "Saisie"), " : les lignes partiront aussit\xF4t."), ici && l.statut === 'code' && /*#__PURE__*/React.createElement("p", {
     className: "avertissement"
@@ -4520,7 +4530,14 @@ const Secours = ({
     onClick: cloturer
   }, "Cl\xF4turer"))), /*#__PURE__*/React.createElement("div", {
     className: "imprime-seulement entete-impression"
-  }, "SSF Plong\xE9e", s.exercice ? ' — EXERCICE' : '', " \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), (etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => /*#__PURE__*/React.createElement("div", {
+  }, "SSF Plong\xE9e", s.exercice ? ' — EXERCICE' : '', " \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), liaison && liaison.actif && liaison.secoursId === id && liaison.discordance && /*#__PURE__*/React.createElement("div", {
+    className: "bandeau-retard non-imprime",
+    role: "alert"
+  }, "\u26A0 ", texteDiscordance(liaison), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn petit",
+    onClick: () => setFenetreLiaison(true)
+  }, "Voir la liaison")), (etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => /*#__PURE__*/React.createElement("div", {
     key: q.id,
     className: "bandeau-retard non-imprime",
     role: "alert"

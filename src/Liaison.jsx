@@ -15,11 +15,16 @@ const useLiaison = () => {
     return [liaison, setLiaison];
 };
 
+// Exercice relié à un secours réel au PC, ou l'inverse : texte de l'alerte (rien ne part)
+const LIBELLE_TYPE = { exercice: 'un EXERCICE', reel: 'un SECOURS RÉEL' };
+const texteDiscordance = (l) => `Le PC est sur ${LIBELLE_TYPE[l.typePC]}, ce poste sur ${LIBELLE_TYPE[l.typeIci]} : rien n'est envoyé au PC.`;
+
 // Résumé de l'état pour le secours affiché : [texte, type de badge]
 const resumeLiaison = (l, secoursId) => {
     if (!l || !l.actif) return ['PC : pas de liaison', ''];
     if (l.secoursId !== secoursId) return ['PC : liaison sur un autre secours', ''];
     const attente = l.enAttente ? ` · ${l.enAttente} ligne${l.enAttente > 1 ? 's' : ''} en attente` : '';
+    if (l.statut === 'connectee' && l.discordance) return [`PC : ${l.typePC === 'reel' ? 'secours réel' : 'exercice'} ≠ ${l.typeIci === 'reel' ? 'secours réel' : 'exercice'} ici` + attente, 'alerte'];
     if (l.statut === 'connectee' && l.role !== 'saisie') return ['PC : connecté en consultation' + attente, 'attente'];
     if (l.statut === 'connectee') return [(l.refus.length ? 'PC : ligne refusée' : 'PC : connecté') + attente, l.refus.length ? 'alerte' : 'ok'];
     if (l.statut === 'code') return ['PC : code de session refusé', 'alerte'];
@@ -44,6 +49,7 @@ const FenetreLiaison = ({ liaison, secoursId, nomSecours, onFermer, onChange, mo
             <button type="button" className="btn principal" onClick={connecter}>{ici ? 'Se reconnecter' : 'Se connecter au PC'}</button>
         </>}>
             <p><Badge type={type}>{resume}</Badge>{ici && l.statut === 'connectee' && l.secoursPC && <> · secours ouvert au PC : <strong>{l.secoursPC}</strong></>}</p>
+            {ici && l.discordance && <p className="avertissement">⚠ {texteDiscordance(l)} Ouvrez au PC le bon dossier, ou reliez ce PC à un autre secours de SSF Plongée. Les lignes attendent et partiront dès que les deux correspondent.</p>}
             {ici && l.statut === 'connectee' && l.role !== 'saisie' && <p className="avertissement">Au PC, ouvrez « 🌐 Mode réseau » et mettez le poste « SSF Plongée » en <strong>Saisie</strong> : les lignes partiront aussitôt.</p>}
             {ici && l.statut === 'code' && <p className="avertissement">{l.erreur || 'Code incorrect.'} Le code a peut-être changé au PC (nouveau dossier) : saisissez le nouveau.</p>}
             {ici && l.refus.length > 0 && (

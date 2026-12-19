@@ -87,6 +87,12 @@ const Secours = ({ id, onRetour, montrer }) => {
                 </div>
             </div>
             <div className="imprime-seulement entete-impression">SSF Plongée{s.exercice ? ' — EXERCICE' : ''} — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
+            {liaison && liaison.actif && liaison.secoursId === id && liaison.discordance && (
+                <div className="bandeau-retard non-imprime" role="alert">
+                    ⚠ {texteDiscordance(liaison)}
+                    <button type="button" className="btn petit" onClick={() => setFenetreLiaison(true)}>Voir la liaison</button>
+                </div>
+            )}
             {(etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => (
                 <div key={q.id} className="bandeau-retard non-imprime" role="alert">
                     ⚠ Équipe PL {q.numero} {a.texte}
