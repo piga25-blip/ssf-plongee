@@ -255,7 +255,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             const carte = page.locator('.carte-equipe', { hasText: 'Équipe PL 2' });
             await carte.getByText('contrôle à faire').waitFor();
             // entrée refusée tant qu'un contrôle manque
-            await carte.getByRole('button', { name: 'Début de plongée' }).click();
+            await carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }).click();
             await fenetre().getByText('certificat médical de plus d\'un an').waitFor();
             await fenetre().getByRole('button', { name: 'Enregistrer le début' }).click();
             await page.getByText(/Contrôle du matériel non fait : Luc MARTIN, bloc L2/).waitFor();
@@ -265,42 +265,46 @@ const SORTIE = path.join(__dirname, 'sortie');
             await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
             await carte.getByText('contrôle à faire').waitFor({ state: 'detached' });
             // entrée il y a une heure, sortie estimée il y a 10 minutes : équipe en retard
-            await carte.getByRole('button', { name: 'Début de plongée' }).click();
+            await carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }).click();
             await fenetre().getByLabel('Heure de début de plongée').fill(champHeure(new Date(Date.now() - 60 * 60000)));
             await fenetre().getByLabel('Fin de plongée estimée').fill(champHeure(new Date(Date.now() - 10 * 60000)));
+            await fenetre().getByLabel('Nom du S1 (facultatif)').fill('Siphon de la Doux');
             await fenetre().getByRole('button', { name: 'Enregistrer le début' }).click();
+            await carte.getByText('🌊 Dans le S1 (Siphon de la Doux), à l\'aller').waitFor();
             await carte.getByText(/⚠ En retard de \d+ min/).waitFor();
             await photo('11-equipes');
             await page.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }).click();
             await page.locator('tr', { hasText: 'MARTIN' }).getByText('🌊 en plongée · équipe PL 2').waitFor();
             await page.locator('.bandeau-retard', { hasText: /Équipe PL 2 en retard de \d+ min/ }).waitFor(); // visible sur tous les onglets
             await page.getByRole('tab', { name: '🌊 Équipes plongée' }).click();
-            // passage d'un siphon : émersion (plus de retard), premier contact dépassé (sans nouvelles), replongée
-            await carte.getByRole('button', { name: '🫧 Émersion au-delà d\'un siphon' }).click();
-            await fenetre().getByLabel('Après (siphon, lieu)').fill('S1');
-            await fenetre().getByLabel('Heure d\'émersion (sortie de l\'eau)').fill(champHeure(new Date(Date.now() - 30 * 60000)));
-            await fenetre().getByLabel('Premier contact attendu avant (facultatif)').fill(champHeure(new Date(Date.now() - 5 * 60000)));
-            await fenetre().getByRole('button', { name: 'Enregistrer l\'émersion' }).click();
+            // passage du S1 : sortie de l'eau après le S1 (plus de retard), premier appel dépassé (sans nouvelles), retour par le S1
+            await carte.getByRole('button', { name: '⛰ Sort de l\'eau après le S1' }).click();
+            await fenetre().getByLabel('Heure de sortie de l\'eau').fill(champHeure(new Date(Date.now() - 30 * 60000)));
+            await fenetre().getByLabel('Premier appel attendu avant (facultatif)').fill(champHeure(new Date(Date.now() - 5 * 60000)));
+            await fenetre().getByRole('button', { name: 'Enregistrer la sortie de l\'eau' }).click();
             await carte.locator('.badge', { hasText: 'Dans l\'exondé' }).waitFor();
-            await page.locator('.bandeau-retard', { hasText: /Équipe PL 2 sans nouvelles depuis l'émersion de \d\d:\d\d \(S1\), premier contact attendu avant \d\d:\d\d/ }).waitFor();
+            await carte.getByText(/⛰ Dans l'exondé après le S1 \(Siphon de la Doux\) depuis \d\d:\d\d · premier appel attendu avant \d\d:\d\d/).waitFor();
+            await carte.locator('.parcours-case.ici', { hasText: 'exondé' }).waitFor();
+            await page.locator('.bandeau-retard', { hasText: /Équipe PL 2 sans nouvelles depuis la sortie de l'eau de \d\d:\d\d \(après le S1\), premier appel attendu avant \d\d:\d\d/ }).waitFor();
             assert.strictEqual(await page.locator('.bandeau-retard', { hasText: 'en retard' }).count(), 0);
+            assert.deepStrictEqual(await carte.locator('.boutons button').allTextContents(), ['Fiche 087', '🤿 Replonge le S1 (retour)', '🤿 Plonge le S2 (aller)', '↶']);
             await photo('17-exonde');
             await page.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }).click();
             await page.locator('tr', { hasText: 'MARTIN' }).getByText('⛰ dans l\'exondé · équipe PL 2').waitFor();
             await page.getByRole('tab', { name: '🌊 Équipes plongée' }).click();
-            await carte.getByRole('button', { name: '🤿 Replongée' }).click();
+            await carte.getByRole('button', { name: '🤿 Replonge le S1 (retour)' }).click();
+            await fenetre().getByLabel('Nom du S1 (facultatif)').waitFor();
             await fenetre().getByLabel('Fin de plongée estimée').fill(champHeure(new Date(Date.now() + 40 * 60000)));
-            await fenetre().getByLabel('Siphon (facultatif)').fill('retour par le S1');
-            await fenetre().getByRole('button', { name: 'Enregistrer la replongée' }).click();
-            await carte.locator('.badge', { hasText: 'En plongée' }).waitFor();
+            await fenetre().getByRole('button', { name: 'Enregistrer la plongée' }).click();
+            await carte.getByText('🌊 Dans le S1 (Siphon de la Doux), au retour').waitFor();
             assert.strictEqual(await page.locator('.bandeau-retard').count(), 0);
-            await carte.getByRole('button', { name: 'Fin de plongée' }).click();
+            await carte.getByRole('button', { name: '🏁 Ressort au départ (fin de plongée)' }).click();
             await fenetre().getByLabel('Conclusion').fill('S2 équipé');
             await fenetre().getByRole('button', { name: 'Enregistrer la fin' }).click();
             await carte.locator('.badge', { hasText: 'Plongée finie' }).waitFor();
             assert.strictEqual(await page.locator('.bandeau-retard').count(), 0);
             await page.getByRole('tab', { name: '📋 Main courante plongée' }).click();
-            await page.locator('td', { hasText: /^Équipe PL 2 : fin de plongée à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
+            await page.locator('td', { hasText: /^Équipe PL 2 : ressortie au départ, fin de plongée à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
         });
 
         await ok('matériel (SSF 088) : saisie, cases, liste type', async () => {

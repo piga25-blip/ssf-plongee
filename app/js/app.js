@@ -2534,24 +2534,46 @@ const nombreMinutes = v => {
   const n = Number(String(v ?? '').replace(',', '.'));
   return String(v ?? '').trim() !== '' && isFinite(n) ? n : null;
 };
-// Équipe sortie de l'eau au-delà d'un siphon (dernière étape = émersion)
-const derniereEtape = q => (q.etapes || []).length ? q.etapes[q.etapes.length - 1] : null;
-const dansLExonde = q => !!(q && q.entree && !q.sortie && derniereEtape(q) && derniereEtape(q).type === 'emersion');
+// Parcours siphon par siphon (S1 = premier siphon depuis le départ). Où est l'équipe :
+// { ou: 'preparee' | 'finie' | 'eau' (siphon, sens 'aller'|'retour') | 'exonde' (apres : entre le S apres et le suivant) }
+const positionEquipe = q => {
+  if (!q || !q.entree) return {
+    ou: 'preparee'
+  };
+  if (q.sortie) return {
+    ou: 'finie'
+  };
+  const e = (q.etapes || []).length ? q.etapes[q.etapes.length - 1] : null;
+  if (!e || e.type !== 'sort') return {
+    ou: 'eau',
+    siphon: e ? e.siphon : 1,
+    sens: e ? e.sens : 'aller'
+  };
+  return {
+    ou: 'exonde',
+    apres: e.apres,
+    depuis: e.heure,
+    contactAvant: e.contactAvant
+  };
+};
+const dansLExonde = q => positionEquipe(q).ou === 'exonde';
+const nomSiphon = (etat, n) => `S${n}${(etat && etat.siphons || {})[n] ? ` (${etat.siphons[n]})` : ''}`;
+const ouEstLEquipe = (etat, pos) => pos.ou === 'eau' ? `🌊 Dans le ${nomSiphon(etat, pos.siphon)}, ${pos.sens === 'aller' ? 'à l\'aller' : 'au retour'}` : pos.ou === 'exonde' ? `⛰ Dans l'exondé ${pos.apres === 0 ? 'au départ' : `après le ${nomSiphon(etat, pos.apres)}`}` : '';
 const etatEquipe = q => q.sortie ? ['Plongée finie', 'ok'] : dansLExonde(q) ? ['Dans l\'exondé', 'attente'] : q.entree ? ['En plongée', 'eau'] : ['Préparée', ''];
-// Contact noté au PC (appel depuis un point phone) depuis l'émersion
+// Contact noté au PC (appel depuis un point phone) depuis la sortie de l'eau
 const contactDepuis = (contact, iso) => !!(contact && iso && contact.heure >= iso);
-// Alerte d'une équipe : retard de plongée (dans l'eau), ou sans nouvelles (dans l'exondé, heure limite du premier contact
-// dépassée sans appel noté au PC depuis l'émersion). contacts : n° → { heure, point } (liaison avec le PC)
+// Alerte d'une équipe : retard de plongée (dans l'eau), ou sans nouvelles (dans l'exondé, heure limite du premier appel
+// dépassée sans appel noté au PC depuis la sortie de l'eau). contacts : n° → { heure, point } (liaison avec le PC)
 const alerteEquipe = (q, maintenant, contacts = {}) => {
   if (!q.entree || q.sortie) return null;
   const t = Math.max(Number(maintenant), Date.now());
-  if (dansLExonde(q)) {
-    const e = derniereEtape(q);
-    if (!e.contactAvant || t <= new Date(e.contactAvant) || contactDepuis(contacts[q.numero], e.heure)) return null;
+  const pos = positionEquipe(q);
+  if (pos.ou === 'exonde') {
+    if (!pos.contactAvant || t <= new Date(pos.contactAvant) || contactDepuis(contacts[q.numero], pos.depuis)) return null;
     return {
       type: 'nouvelles',
-      depuis: t - new Date(e.contactAvant),
-      texte: `sans nouvelles depuis l'émersion de ${heureCourte(e.heure)}${e.lieu ? ` (${e.lieu})` : ''}, premier contact attendu avant ${heureCourte(e.contactAvant)}`
+      depuis: t - new Date(pos.contactAvant),
+      texte: `sans nouvelles depuis la sortie de l'eau de ${heureCourte(pos.depuis)} (après le S${pos.apres}), premier appel attendu avant ${heureCourte(pos.contactAvant)}`
     };
   }
   if (!q.heureSortieEstimee || t <= new Date(q.heureSortieEstimee)) return null;
@@ -2561,6 +2583,47 @@ const alerteEquipe = (q, maintenant, contacts = {}) => {
     texte: `en retard de ${duree(t - new Date(q.heureSortieEstimee))} (fin de plongée estimée ${heureCourte(q.heureSortieEstimee)})`
   };
 };
+// Schéma du parcours : Départ ═ S1 ═ ⛰ ═ S2 ═ ⛰ …, la position de l'équipe en évidence
+const Parcours = ({
+  etat,
+  q
+}) => {
+  const pos = positionEquipe(q);
+  const loin = Math.max(1, ...(q.etapes || []).map(e => e.type === 'sort' ? e.apres : e.siphon));
+  const cases = [{
+    cle: 'd',
+    texte: 'Départ',
+    ici: pos.ou === 'exonde' && pos.apres === 0
+  }];
+  for (let k = 1; k <= loin; k++) {
+    cases.push({
+      cle: 's' + k,
+      texte: `S${k}`,
+      titre: nomSiphon(etat, k),
+      eau: true,
+      ici: pos.ou === 'eau' && pos.siphon === k,
+      sens: pos.sens
+    });
+    if (k < loin || (q.etapes || []).some(e => e.type === 'sort' && e.apres === k)) cases.push({
+      cle: 'x' + k,
+      texte: 'exondé',
+      titre: `exondé après le S${k}`,
+      ici: pos.ou === 'exonde' && pos.apres === k
+    });
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "parcours",
+    "aria-label": "Parcours de l'\xE9quipe"
+  }, cases.map((c, i) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: c.cle
+  }, i > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "parcours-trait"
+  }, "\u2550"), /*#__PURE__*/React.createElement("span", {
+    className: 'parcours-case' + (c.eau ? ' eau' : '') + (c.ici ? ' ici' : ''),
+    title: c.titre
+  }, c.ici && c.eau ? c.sens === 'aller' ? '🤿→ ' : '←🤿 ' : c.ici ? '🤿 ' : '', c.texte))));
+};
+const ETAPE_LISIBLE = e => e.type === 'plonge' ? `${e.sens === 'aller' ? 'plonge' : 'replonge'} le S${e.siphon} (${e.sens})` : e.apres === 0 ? 'ressort au départ' : e.cote === 'apres' ? `sort après le S${e.siphon}` : `ressort avant le S${e.siphon}`;
 
 // ---------------------------------------------------------------- fiche SSF 087 (édition)
 const FicheEquipe = ({
@@ -2951,8 +3014,8 @@ const Equipes = ({
   const [fiche, setFiche] = useState(null); // { id } ou { nouvelle: true }
   const [entree, setEntree] = useState(null); // { id, heure, sortieEstimee }
   const [sortie, setSortie] = useState(null); // { id, heure, conclusion }
-  const [emersion, setEmersion] = useState(null); // { id, heure, lieu, contactAvant }
-  const [replongee, setReplongee] = useState(null); // { id, heure, lieu, sortieEstimee }
+  const [sortEau, setSortEau] = useState(null); // { id, cote, titre, heure, contactAvant } : sortie de l'eau en cours de parcours
+  const [plonge, setPlonge] = useState(null); // { id, sens, siphon, titre, heure, sortieEstimee, nomSiphon }
   const equipes = etat.equipes || [];
   const participant = id => etat.participants.find(p => p.id === id);
   const ordre = q => q.sortie ? 2 : q.entree ? 0 : 1;
@@ -2965,14 +3028,16 @@ const Equipes = ({
     setEntree({
       id: q.id,
       heure: versChampHeure(),
-      sortieEstimee: prevue ? versChampHeure(prevue) : ''
+      sortieEstimee: prevue ? versChampHeure(prevue) : '',
+      nomSiphon: (etat.siphons || {})[1] || ''
     });
   };
   const entrer = () => agir({
     type: 'equipe-entree',
     id: entree.id,
     heure: depuisChampHeure(entree.heure),
-    heureSortieEstimee: depuisChampHeure(entree.sortieEstimee)
+    heureSortieEstimee: depuisChampHeure(entree.sortieEstimee),
+    nomSiphon: entree.nomSiphon
   }).then(() => setEntree(null)).catch(e => montrer(e.message, 'erreur'));
   const sortir = () => agir({
     type: 'equipe-sortie',
@@ -2983,29 +3048,72 @@ const Equipes = ({
     montrer('Fin de plongée : intervalle de surface démarré');
     setSortie(null);
   }).catch(e => montrer(e.message, 'erreur'));
-  const emerger = () => agir({
-    type: 'equipe-emersion',
-    id: emersion.id,
-    heure: depuisChampHeure(emersion.heure),
-    lieu: emersion.lieu,
-    contactAvant: emersion.contactAvant ? depuisChampHeure(emersion.contactAvant) : null
+  const sortirEau = () => agir({
+    type: 'equipe-sort',
+    id: sortEau.id,
+    cote: sortEau.cote,
+    heure: depuisChampHeure(sortEau.heure),
+    contactAvant: sortEau.contactAvant ? depuisChampHeure(sortEau.contactAvant) : null
   }).then(() => {
-    montrer('Émersion notée : l\'équipe poursuit dans l\'exondé');
-    setEmersion(null);
+    montrer('Sortie de l\'eau notée : l\'équipe est dans l\'exondé');
+    setSortEau(null);
   }).catch(e => montrer(e.message, 'erreur'));
-  const replonger = () => agir({
-    type: 'equipe-replongee',
-    id: replongee.id,
-    heure: depuisChampHeure(replongee.heure),
-    lieu: replongee.lieu,
-    heureSortieEstimee: depuisChampHeure(replongee.sortieEstimee)
+  const plonger = () => agir({
+    type: 'equipe-plonge',
+    id: plonge.id,
+    sens: plonge.sens,
+    heure: depuisChampHeure(plonge.heure),
+    heureSortieEstimee: depuisChampHeure(plonge.sortieEstimee),
+    nomSiphon: plonge.nomSiphon
   }).then(() => {
-    montrer('Replongée notée');
-    setReplongee(null);
+    montrer('Plongée notée');
+    setPlonge(null);
   }).catch(e => montrer(e.message, 'erreur'));
+  const ouvrirSortEau = (q, cote, titre) => setSortEau({
+    id: q.id,
+    cote,
+    titre,
+    heure: versChampHeure(),
+    contactAvant: ''
+  });
+  const ouvrirPlonge = (q, sens, siphon, titre) => setPlonge({
+    id: q.id,
+    sens,
+    siphon,
+    titre,
+    heure: versChampHeure(),
+    sortieEstimee: '',
+    nomSiphon: (etat.siphons || {})[siphon] || ''
+  });
+  // Boutons du parcours selon l'endroit où est l'équipe : [libellé, action, principal]
+  const boutonsParcours = q => {
+    const pos = positionEquipe(q);
+    const fin = ['🏁 Ressort au départ (fin de plongée)', () => setSortie({
+      id: q.id,
+      heure: versChampHeure(),
+      conclusion: q.conclusion || ''
+    })];
+    if (pos.ou === 'preparee') return [[`🤿 Plonge le S1 (aller)`, () => ouvrirEntree(q), true]];
+    if (pos.ou === 'eau') {
+      const k = pos.siphon;
+      if (pos.sens === 'aller') {
+        const apres = `⛰ Sort de l'eau après le S${k}`;
+        return [[apres, () => ouvrirSortEau(q, 'apres', apres), true], k === 1 ? [...fin, false] : [`↩ Ressort avant le S${k} (demi-tour)`, () => ouvrirSortEau(q, 'avant', `Ressort avant le S${k} (demi-tour)`), false]];
+      }
+      if (k === 1) return [[...fin, true]];
+      const entre = `⛰ Ressort entre le S${k - 1} et le S${k}`;
+      return [[entre, () => ouvrirSortEau(q, 'avant', entre), true]];
+    }
+    if (pos.ou === 'exonde') {
+      const k = pos.apres;
+      return [[`🤿 Replonge le S${k} (retour)`, () => ouvrirPlonge(q, 'retour', k, `Replonge le S${k} (retour)`), true], [`🤿 Plonge le S${k + 1} (aller)`, () => ouvrirPlonge(q, 'aller', k + 1, `Plonge le S${k + 1} (aller)`), false]];
+    }
+    return [];
+  };
   const annulerEtape = async q => {
-    const e = derniereEtape(q);
-    const quoi = q.sortie ? `la fin de plongée de ${heureCourte(q.sortie)}` : e ? `${e.type === 'emersion' ? 'l\'émersion' : 'la replongée'} de ${heureCourte(e.heure)}` : `le début de plongée de ${heureCourte(q.entree)}`;
+    const et = q.etapes || [];
+    const e = et.length > 1 ? et[et.length - 1] : null;
+    const quoi = q.sortie ? `la fin de plongée de ${heureCourte(q.sortie)}` : e ? `l'étape « ${ETAPE_LISIBLE(e)} » de ${heureCourte(e.heure)}` : `le début de plongée de ${heureCourte(q.entree)}`;
     if (!(await confirmer(`Annuler ${quoi} de l'équipe PL ${q.numero} ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, {
       bouton: 'Annuler l\'étape',
       danger: true
@@ -3064,6 +3172,7 @@ const Equipes = ({
     const exondee = dansLExonde(q);
     const retard = !!alerte;
     const reste = q.entree && !q.sortie && !exondee && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
+    const pos = positionEquipe(q);
     const contact = contactsPC[q.numero];
     return /*#__PURE__*/React.createElement("div", {
       key: q.id,
@@ -3081,15 +3190,19 @@ const Equipes = ({
       className: "espace"
     }), q.entree && /*#__PURE__*/React.createElement("span", {
       className: "horaires"
-    }, "d\xE9but ", heureCourte(q.entree), (q.etapes || []).map((e, i) => ` · ${e.type === 'emersion' ? 'émersion' : 'replongée'} ${heureCourte(e.heure)}`).join(''), !exondee && !q.sortie ? ` · fin estimée ${heureCourte(q.heureSortieEstimee)}` : '', q.sortie ? ` · fin ${heureCourte(q.sortie)}` : ''), reste != null && !retard && /*#__PURE__*/React.createElement("span", {
+    }, "d\xE9but ", heureCourte(q.entree), !exondee && !q.sortie ? ` · fin estimée ${heureCourte(q.heureSortieEstimee)}` : '', q.sortie ? ` · fin ${heureCourte(q.sortie)}` : ''), reste != null && !retard && /*#__PURE__*/React.createElement("span", {
       className: "reste"
-    }, "reste ", duree(reste))), exondee && (() => {
-      const e = derniereEtape(q);
-      return /*#__PURE__*/React.createElement("p", {
-        className: "exonde"
-      }, "\u26F0 Sortie de l'eau ", e.lieu ? `après ${e.lieu} ` : '', "\xE0 ", heureCourte(e.heure), " : l'\xE9quipe poursuit dans l'exond\xE9", e.contactAvant ? ` · premier contact attendu avant ${heureCourte(e.contactAvant)}` : '');
-    })(), q.entree && contact && (!q.sortie || contact.heure >= q.entree) && contact.heure >= q.entree && /*#__PURE__*/React.createElement("p", {
-      className: 'contact-pc' + (exondee && contactDepuis(contact, derniereEtape(q).heure) ? ' recent' : '')
+    }, "reste ", duree(reste))), q.entree && /*#__PURE__*/React.createElement("div", {
+      className: "position-equipe"
+    }, /*#__PURE__*/React.createElement(Parcours, {
+      etat: etat,
+      q: q
+    }), !q.sortie && /*#__PURE__*/React.createElement("p", {
+      className: 'ou-equipe' + (exondee ? ' exonde' : '')
+    }, ouEstLEquipe(etat, pos), exondee ? ` depuis ${heureCourte(pos.depuis)}${pos.contactAvant ? ` · premier appel attendu avant ${heureCourte(pos.contactAvant)}` : ''}` : ''), (q.etapes || []).length > 1 && /*#__PURE__*/React.createElement("p", {
+      className: "discret-texte etapes-equipe"
+    }, q.etapes.map(e => `${heureCourte(e.heure)} ${ETAPE_LISIBLE(e)}`).join(' · '))), q.entree && contact && (!q.sortie || contact.heure >= q.entree) && contact.heure >= q.entree && /*#__PURE__*/React.createElement("p", {
+      className: 'contact-pc' + (exondee && contactDepuis(contact, pos.depuis) ? ' recent' : '')
     }, "\uD83D\uDCDE Dernier contact not\xE9 au PC : ", contact.point, " \xE0 ", heureCourte(contact.heure)), q.objectif && /*#__PURE__*/React.createElement("p", {
       className: "objectif"
     }, "\uD83C\uDFAF ", q.objectif), /*#__PURE__*/React.createElement("ul", {
@@ -3114,37 +3227,12 @@ const Equipes = ({
       onClick: () => setFiche({
         id: q.id
       })
-    }, "Fiche 087"), !verrouille && !q.entree && /*#__PURE__*/React.createElement("button", {
+    }, "Fiche 087"), !verrouille && boutonsParcours(q).map(([libelle, faire, principal]) => /*#__PURE__*/React.createElement("button", {
+      key: libelle,
       type: "button",
-      className: "btn petit principal",
-      onClick: () => ouvrirEntree(q)
-    }, "D\xE9but de plong\xE9e"), !verrouille && q.entree && !q.sortie && !exondee && /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "btn petit",
-      onClick: () => setEmersion({
-        id: q.id,
-        heure: versChampHeure(),
-        lieu: '',
-        contactAvant: ''
-      })
-    }, "\uD83E\uDEE7 \xC9mersion au-del\xE0 d'un siphon"), !verrouille && exondee && /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "btn petit principal",
-      onClick: () => setReplongee({
-        id: q.id,
-        heure: versChampHeure(),
-        lieu: '',
-        sortieEstimee: ''
-      })
-    }, "\uD83E\uDD3F Replong\xE9e"), !verrouille && q.entree && !q.sortie && /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: 'btn petit' + (exondee ? '' : ' principal'),
-      onClick: () => setSortie({
-        id: q.id,
-        heure: versChampHeure(),
-        conclusion: q.conclusion || ''
-      })
-    }, "Fin de plong\xE9e"), !verrouille && q.entree && /*#__PURE__*/React.createElement("button", {
+      className: 'btn petit' + (principal ? ' principal' : ''),
+      onClick: faire
+    }, libelle)), !verrouille && q.entree && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn discret petit",
       title: "Annuler la derni\xE8re \xE9tape (saisie par erreur)",
@@ -3165,7 +3253,7 @@ const Equipes = ({
     equipesPC: equipesPC,
     onFermer: () => setFiche(null)
   }), entree && qEntree && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe PL ${qEntree.numero} : début de plongée`,
+    titre: `Équipe PL ${qEntree.numero} : début de plongée, plonge le S1 (aller)`,
     onFermer: () => setEntree(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
@@ -3198,105 +3286,104 @@ const Equipes = ({
       ...entree,
       sortieEstimee: e.target.value
     })
-  }))), avertissements(qEntree).length > 0 && /*#__PURE__*/React.createElement("div", {
+  }))), /*#__PURE__*/React.createElement(Champ, {
+    label: "Nom du S1 (facultatif)"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: entree.nomSiphon,
+    onChange: e => setEntree({
+      ...entree,
+      nomSiphon: e.target.value
+    }),
+    placeholder: "ex. : Siphon de la Doux"
+  })), avertissements(qEntree).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "avertissements",
     role: "note"
   }, /*#__PURE__*/React.createElement("strong", null, "\xC0 v\xE9rifier :"), /*#__PURE__*/React.createElement("ul", null, avertissements(qEntree).map((a, i) => /*#__PURE__*/React.createElement("li", {
     key: i
   }, a)))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), emersion && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe PL ${equipes.find(q => q.id === emersion.id).numero} : émersion au-delà d'un siphon`,
-    onFermer: () => setEmersion(null),
+  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB. Seule la plong\xE9e est not\xE9e ici : l'entr\xE9e en cavit\xE9 et les points phone restent not\xE9s par le PC.")), sortEau && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe PL ${equipes.find(q => q.id === sortEau.id).numero} : ${sortEau.titre.replace(/^⛰ /, '').replace(/^S/, 's')}`,
+    onFermer: () => setSortEau(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
     }), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn",
-      onClick: () => setEmersion(null)
+      onClick: () => setSortEau(null)
     }, "Annuler"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn principal",
-      onClick: emerger
-    }, "Enregistrer l'\xE9mersion"))
+      onClick: sortirEau
+    }, "Enregistrer la sortie de l'eau"))
   }, /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Heure d'\xE9mersion (sortie de l'eau)"
+    label: "Heure de sortie de l'eau"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
-    value: emersion.heure,
-    onChange: e => setEmersion({
-      ...emersion,
+    value: sortEau.heure,
+    onChange: e => setSortEau({
+      ...sortEau,
       heure: e.target.value
     })
   })), /*#__PURE__*/React.createElement(Champ, {
-    label: "Apr\xE8s (siphon, lieu)"
-  }, /*#__PURE__*/React.createElement("input", {
-    value: emersion.lieu,
-    onChange: e => setEmersion({
-      ...emersion,
-      lieu: e.target.value
-    }),
-    placeholder: "ex. : S1"
-  }))), /*#__PURE__*/React.createElement(Champ, {
-    label: "Premier contact attendu avant (facultatif)"
+    label: "Premier appel attendu avant (facultatif)"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
-    value: emersion.contactAvant,
-    onChange: e => setEmersion({
-      ...emersion,
+    value: sortEau.contactAvant,
+    onChange: e => setSortEau({
+      ...sortEau,
       contactAvant: e.target.value
     })
-  })), /*#__PURE__*/React.createElement("p", {
+  }))), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "L'\xE9quipe sort de l'eau et poursuit sa mission dans l'exond\xE9 : l'alerte de retard de plong\xE9e s'arr\xEAte et l'intervalle de surface des plongeurs d\xE9marre. Laissez le temps d'installer la communication : pass\xE9 l'heure du premier contact sans appel not\xE9 au PC depuis un point phone, l'\xE9quipe est signal\xE9e \xAB sans nouvelles \xBB. Le passage au point phone reste not\xE9 par le PC.")), replongee && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe PL ${equipes.find(q => q.id === replongee.id).numero} : replongée`,
-    onFermer: () => setReplongee(null),
+  }, "L'\xE9quipe est dans l'exond\xE9 : l'alerte de retard de plong\xE9e s'arr\xEAte et l'intervalle de surface des plongeurs d\xE9marre. Pour l'heure du premier appel, laissez le temps d'installer la communication : pass\xE9 cette heure sans appel de l'\xE9quipe not\xE9 au PC depuis un point phone, elle est signal\xE9e \xAB sans nouvelles \xBB.")), plonge && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe PL ${equipes.find(q => q.id === plonge.id).numero} : ${plonge.titre.toLowerCase()}`,
+    onFermer: () => setPlonge(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
     }), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn",
-      onClick: () => setReplongee(null)
+      onClick: () => setPlonge(null)
     }, "Annuler"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "btn principal",
-      onClick: replonger
-    }, "Enregistrer la replong\xE9e"))
+      onClick: plonger
+    }, "Enregistrer la plong\xE9e"))
   }, /*#__PURE__*/React.createElement("div", {
     className: "ligne-champs"
   }, /*#__PURE__*/React.createElement(Champ, {
-    label: "Heure de replong\xE9e"
+    label: "Heure de d\xE9but de la plong\xE9e"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
-    value: replongee.heure,
-    onChange: e => setReplongee({
-      ...replongee,
+    value: plonge.heure,
+    onChange: e => setPlonge({
+      ...plonge,
       heure: e.target.value
     })
   })), /*#__PURE__*/React.createElement(Champ, {
     label: "Fin de plong\xE9e estim\xE9e"
   }, /*#__PURE__*/React.createElement("input", {
     type: "datetime-local",
-    value: replongee.sortieEstimee,
-    onChange: e => setReplongee({
-      ...replongee,
+    value: plonge.sortieEstimee,
+    onChange: e => setPlonge({
+      ...plonge,
       sortieEstimee: e.target.value
     })
   }))), /*#__PURE__*/React.createElement(Champ, {
-    label: "Siphon (facultatif)"
+    label: `Nom du S${plonge.siphon} (facultatif)`
   }, /*#__PURE__*/React.createElement("input", {
-    value: replongee.lieu,
-    onChange: e => setReplongee({
-      ...replongee,
-      lieu: e.target.value
-    }),
-    placeholder: "ex. : retour par le S1, ou S2"
+    value: plonge.nomSiphon,
+    onChange: e => setPlonge({
+      ...plonge,
+      nomSiphon: e.target.value
+    })
   })), /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "Pour le retour ou pour le siphon suivant. L'alerte de retard reprend avec cette nouvelle fin estim\xE9e.")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
-    titre: `Équipe PL ${equipes.find(q => q.id === sortie.id).numero} : fin de plongée`,
+  }, "Pass\xE9 la fin de plong\xE9e estim\xE9e, l'\xE9quipe est signal\xE9e \xAB en retard \xBB.")), sortie && /*#__PURE__*/React.createElement(Fenetre, {
+    titre: `Équipe PL ${equipes.find(q => q.id === sortie.id).numero} : ressort au départ, fin de plongée`,
     onFermer: () => setSortie(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
       className: "espace"
