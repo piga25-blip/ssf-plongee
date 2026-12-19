@@ -36,7 +36,8 @@ executer('P4-liaison', 'Liaison avec le PC et arrivés sur site', async (t) => {
     await pc.clic(pc.bouton(/^Fermer$/, { dernier: true }));
     await PC.arrivees(pc, ['MOREL Hugo', 'ROBERT Emma', 'BERNARD Bruno']);
     await PC.creerEquipe(pc, { titre: 'Plongée siphon 1', membres: ['MOREL Hugo', 'ROBERT Emma'] });
-    // Poste plongée : secours ouvert
+    // Poste plongée : exercice ouvert (le dossier du PC est un exercice)
+    await P.mode(t, 'Exercice');
     await P.nouveauSecours(t);
     await t.debutFilm();
 
@@ -107,7 +108,7 @@ executer('P4-liaison', 'Liaison avec le PC et arrivés sur site', async (t) => {
     await t.dire(`L'équipe ${premiere} du PC devient ici l'équipe PL ${premiere} : le même numéro dans les deux programmes.`);
 
     await t.chapitre('Les lignes arrivent au PC');
-    await t.clic(p.getByRole('tab', { name: '📋 Main courante plongée' }));
+    await t.clic(p.getByRole('tab', { name: '📋 Main courante' }));
     await t.choisir(p.getByLabel('Catégorie'), 'Incident');
     await t.saisir(p.getByPlaceholder('Ce qui se passe…'), 'Visibilité nulle au siphon 1, plongée retardée de 30 min');
     await t.clic(p.getByRole('button', { name: 'Enregistrer', exact: true }));
@@ -143,4 +144,10 @@ executer('P4-liaison', 'Liaison avec le PC et arrivés sur site', async (t) => {
     await pc.rythme(1);
     await pc.viser(recue2);
     await t.dire('La ligne est arrivée au PC. Une ligne reçue deux fois n\'y est jamais gardée en double.');
+
+    await t.chapitre('Exercice ou secours réel');
+    await pc.viser(pc.page.getByText('🎓 EXERCICE').first());
+    await t.viser(p.locator('.marque-exercice'));
+    await t.dire('Ici, un exercice de SSF Plongée est relié à un exercice ouvert au PC. Un secours réel se relie de la même façon à un secours réel.',
+        'Si l\'un est un exercice et l\'autre un secours réel, rien n\'est envoyé : le bouton « PC » et un bandeau rouge le signalent. Les lignes attendent, et partent dès que le bon dossier est ouvert au PC.');
 });

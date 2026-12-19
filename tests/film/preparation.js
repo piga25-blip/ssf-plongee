@@ -2,9 +2,15 @@
 // directement sur son sujet. Noms fictifs uniquement.
 const fenetre = (t) => t.page.locator('.fenetre');
 
+// Choix du lancement : Opérationnel (secours réels) ou Exercice
+const mode = async (t, quoi = 'Opérationnel') => {
+    await t.clic(t.page.getByRole('button', { name: new RegExp(quoi) }));
+    await t.page.getByRole('button', { name: '📇 Fichier des plongeurs' }).waitFor();
+};
+
 const nouveauSecours = async (t) => {
     const p = t.page;
-    await t.clic(p.getByRole('button', { name: '+ Nouveau secours' }));
+    await t.clic(p.getByRole('button', { name: /^\+ Nouve(au secours|l exercice)$/ }));
     await t.saisir(fenetre(t).getByLabel('Cavité'), 'Gouffre du Soit');
     await t.saisir(fenetre(t).getByLabel('Commune'), 'Montmahoux');
     await t.saisir(fenetre(t).getByLabel('Gestionnaire plongée'), 'Jean Dupont');
@@ -42,4 +48,19 @@ const blocAir = async (t, { numero, volume = '7', proprietaire }) => {
     await l.getByText('Prêt').waitFor();
 };
 
-module.exports = { nouveauSecours, personne, blocAir };
+// Équipe PL n préparée, matériel contrôlé : { numero, objectif, plongeur (« Luc MARTIN »), autonomie, temps }
+const equipe = async (t, { numero = '2', objectif, plongeur, autonomie = '60', temps = '45' }) => {
+    const p = t.page;
+    await t.clic(p.getByRole('tab', { name: '🌊 Équipes plongée' }));
+    await t.clic(p.getByRole('button', { name: '+ Nouvelle équipe plongée' }));
+    await t.saisir(fenetre(t).getByLabel('N° d\'équipe'), numero);
+    await t.saisir(fenetre(t).getByLabel('Objectif'), objectif);
+    await t.choisir(fenetre(t).getByLabel('Ajouter un plongeur à l\'équipe'), { label: plongeur });
+    await t.saisir(fenetre(t).getByLabel(`Autonomie 1 de ${plongeur}`), autonomie);
+    await t.saisir(fenetre(t).getByLabel(`Temps estimé 1 de ${plongeur}`), temps);
+    await t.cocher(fenetre(t).getByLabel(`Contrôle 1 de ${plongeur}`, { exact: true }));
+    await t.clic(fenetre(t).getByRole('button', { name: 'Enregistrer' }));
+    await p.locator('.carte-equipe', { hasText: `Équipe PL ${numero}` }).waitFor();
+};
+
+module.exports = { mode, nouveauSecours, personne, blocAir, equipe };

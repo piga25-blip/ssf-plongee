@@ -1,5 +1,6 @@
 // Film P3 : charges (SSF 086) et équipes plongée (SSF 087) — charge avec des blocs prêts, entrée,
-// sur objectif, sortie ; équipe PL, contrôle du matériel, début de plongée, alerte de retard, fin.
+// sur objectif, sortie ; équipe PL, check-liste de départ (points ajoutés), plongée du S1, alerte de
+// retard, fin de plongée. Le passage des siphons suivants est dans le film P5.
 const { executer } = require('./outils');
 const P = require('./preparation');
 
@@ -10,6 +11,7 @@ executer('P3-equipes-charges', 'Équipes plongée et charges', async (t) => {
     const p = t.page;
     const fenetre = () => p.locator('.fenetre');
     await p.getByRole('heading', { name: '🤿 SSF Plongée' }).waitFor();
+    await P.mode(t);
     await P.nouveauSecours(t);
     await P.personne(t, 'Martin', 'Luc');
     await P.personne(t, 'Durand', 'Anne');
@@ -62,43 +64,72 @@ executer('P3-equipes-charges', 'Équipes plongée et charges', async (t) => {
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer' }));
     const carte = p.locator('.carte-equipe', { hasText: 'Équipe PL 2' });
 
-    await t.chapitre('Début de plongée');
-    await t.dire('L\'équipe est prête à partir : on clique sur « Début de plongée ».');
-    await t.clic(carte.getByRole('button', { name: 'Début de plongée' }));
-    await t.viser(fenetre().getByText(/certificat médical/));
-    await t.dire('La fenêtre rappelle ce qui manque sur les plongeurs : ici, un certificat médical non renseigné.');
-    await t.clic(fenetre().getByRole('button', { name: 'Enregistrer le début' }));
-    await t.dire('Le début est refusé : le contrôle du matériel n\'est pas fait. On le coche dans la fiche 087.');
-    await t.vite(async () => {
-        await t.clic(fenetre().getByRole('button', { name: 'Annuler' }));
-        await t.clic(carte.getByRole('button', { name: 'Fiche 087' }));
-        await t.cocher(fenetre().getByLabel('Contrôle 1 de Luc MARTIN', { exact: true }));
-        await t.clic(fenetre().getByRole('button', { name: 'Enregistrer' }));
-        await t.clic(carte.getByRole('button', { name: 'Début de plongée' }));
-    });
+    await t.chapitre('La check-liste de départ');
+    await t.viser(carte.locator('.check-liste'));
+    await t.dire('Sous l\'équipe, la check-liste de départ. Le programme vérifie lui-même chaque point : un chef d\'équipe, l\'objectif, les bouteilles, les blocs analysés, le contrôle du matériel.',
+        'Les points faits sont rayés. Le feu reste orange tant qu\'il en manque un : ici, le contrôle du matériel.');
+    await t.clic(carte.getByRole('button', { name: 'Fiche 087' }));
+    await t.cocher(fenetre().getByLabel('Contrôle 1 de Luc MARTIN', { exact: true }));
+    await t.clic(fenetre().getByRole('button', { name: 'Enregistrer' }));
+    await carte.locator('.check-liste.prete').waitFor();
+    await t.viser(carte.locator('.check-liste .feu'));
+    await t.dire('Le contrôle est fait : le feu passe au vert, « Équipe prête pour le départ ».');
+    await t.clic(carte.getByRole('button', { name: /☑ Points à cocher/ }));
+    await t.dire('« Points à cocher » propose des points que l\'on coche à la main si on le souhaite : briefing, communications, consignes au PC, équipement, plongeur apte ce jour.');
+    await t.clic(fenetre().getByLabel('Briefing fait (objectif, consignes, conduite à tenir)'));
+    await t.dire('On n\'est pas limité à cette liste : on peut ajouter son propre contrôle.');
+    await t.clic(fenetre().getByRole('button', { name: '+ Ajouter un point à la check-liste' }));
+    await t.saisir(fenetre().getByLabel('Point à vérifier'), 'Fil d\'Ariane vérifié jusqu\'au S1');
+    await t.cocher(fenetre().getByLabel('Compte pour le feu vert « équipe prête »'));
+    await t.viser(fenetre().getByLabel('Le garder aussi pour les prochains secours'));
+    await t.dire('Ce point vaut pour toute l\'équipe, ou pour chaque plongeur. Coché « compte pour le feu vert », il devient obligatoire pour le feu vert.',
+        'Il vaut pour toutes les équipes du secours ; gardé pour les prochains secours, chaque nouveau secours le reprend.');
+    await t.clic(fenetre().getByRole('button', { name: 'Ajouter le point' }));
+    await fenetre().locator('.point-ajoute', { hasText: 'Fil d\'Ariane' }).waitFor();
+    await t.clic(fenetre().getByRole('button', { name: 'Terminé' }));
+    await t.viser(carte.locator('.check-liste .feu'));
+    await t.dire('Le nouveau point n\'est pas encore coché : le feu repasse à l\'orange. On le coche directement dans la check-liste.');
+    await t.clic(carte.locator('.check-colonnes').getByLabel('Fil d\'Ariane vérifié jusqu\'au S1'));
+    await carte.locator('.check-liste.prete').waitFor();
+    await t.viser(carte.locator('.check-liste .feu'));
+    await t.dire('Tout est vu : l\'équipe est prête. Le feu est une aide ; il ne bloque pas le départ à lui seul.');
+
+    await t.chapitre('Départ : l\'équipe plonge le S1');
+    await t.viser(carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }));
+    await t.dire('L\'équipe part : elle plonge le premier siphon, le S1.');
+    await t.clic(carte.getByRole('button', { name: '🤿 Plonge le S1 (aller)' }));
     const debut = new Date(Date.now() - 60 * 60000), fin = new Date(Date.now() - 10 * 60000);
     await t.dire(`Pour le film, on fait comme si la plongée avait commencé il y a une heure : début à ${heure(debut)}, fin estimée à ${heure(fin)}.`);
     await t.saisir(fenetre().getByLabel('Heure de début de plongée'), heure(debut), { iso: champHeure(debut) });
     await t.saisir(fenetre().getByLabel('Fin de plongée estimée'), heure(fin), { iso: champHeure(fin) });
+    await t.saisir(fenetre().getByLabel('Nom du S1 (facultatif)'), 'Siphon de la Doux');
+    await t.dire('Le nom du siphon est facultatif ; il est retenu pour tout le secours.');
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer le début' }));
+    await t.viser(carte.locator('.parcours'));
+    await t.dire('Le schéma montre le parcours de l\'équipe, siphon par siphon : départ, S1, puis exondé, S2, et ainsi de suite. L\'équipe est dans le S1, à l\'aller.',
+        'Seuls les boutons possibles à cet endroit sont proposés.');
 
     await t.chapitre('L\'alerte de retard');
     await p.locator('.bandeau-retard').waitFor({ timeout: 20000 });
     await t.viser(p.locator('.bandeau-retard'));
     await t.dire('La fin estimée est dépassée : un bandeau rouge annonce le retard de l\'équipe PL 2.',
-        'Le bandeau reste affiché sur tous les onglets tant que la fin de plongée n\'est pas notée.');
+        'Le bandeau reste affiché sur tous les onglets tant que l\'équipe n\'est pas sortie de l\'eau.');
     await t.clic(p.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }));
     await t.viser(p.locator('tr', { hasText: 'MARTIN' }).getByText(/en plongée/));
     await t.dire('Dans la liste des plongeurs, Luc Martin est indiqué en plongée avec son équipe.');
     await t.clic(p.getByRole('tab', { name: '🌊 Équipes plongée' }));
 
     await t.chapitre('Fin de plongée');
-    await t.clic(carte.getByRole('button', { name: 'Fin de plongée' }));
-    await t.saisir(fenetre().getByLabel('Conclusion'), 'S2 équipé');
+    await t.viser(carte.getByRole('button', { name: /Sort de l'eau après le S1/ }));
+    await t.dire('Si l\'équipe passe le S1, on note sa sortie de l\'eau de l\'autre côté : c\'est le sujet du film suivant sur les siphons.',
+        'Ici, l\'équipe ressort au départ : c\'est la fin de plongée.');
+    await t.clic(carte.getByRole('button', { name: '🏁 Ressort au départ (fin de plongée)' }));
+    await t.saisir(fenetre().getByLabel('Conclusion'), 'Fil posé jusqu\'au S1, S2 à équiper');
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer la fin' }));
+    await carte.locator('.badge', { hasText: 'Plongée finie' }).waitFor();
     await t.viser(carte);
     await t.dire('L\'équipe a fini sa plongée, le bandeau disparaît, et l\'intervalle de surface de Luc Martin commence.');
-    await t.clic(p.getByRole('tab', { name: '📋 Main courante plongée' }));
+    await t.clic(p.getByRole('tab', { name: '📋 Main courante' }));
     await t.viser(p.locator('tr', { hasText: 'fin de plongée' }).first());
-    await t.dire('La main courante garde le début et la fin de plongée, avec la composition de l\'équipe et sa conclusion.');
+    await t.dire('La main courante garde chaque étape de la plongée, avec la composition de l\'équipe et sa conclusion.');
 });

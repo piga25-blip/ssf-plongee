@@ -18,7 +18,7 @@ fichier permanent des plongeurs gardé d'un secours à l'autre.
 | 4 | Équipes (SSF 087) : composition, chef d'équipe, bouteilles et kits, contrôle du matériel, entrée, sortie estimée et alerte de retard, sortie (intervalle de surface) | fait |
 | 5 | Liaison avec le PC (lignes Plongée, équipes du PC) | fait |
 | 6 | Matériel commun (SSF 088), caissons (SSF 079) | fait |
-| 7 | Essais avec l'Application SSF, installateur, mise à jour (1.0.0 publiée), notice | fait (films à faire) |
+| 7 | Essais avec l'Application SSF, installateur, mise à jour (1.0.0 publiée), notice, films de formation P1 à P5 | fait |
 
 ## Organisation
 
@@ -38,6 +38,7 @@ Aucun calcul de décompression.
 - `npm test` : essais (règles, stockage, serveur, puis le vrai programme piloté à l'écran ; captures dans `tests/sortie/`).
 - `npm run build` : installateur Windows (`dist/SSF-Plongee-Setup-<version>.exe`).
 - `node outils/notice.js` : notice Word (`docs/Notice_SSF_Plongee_<version>.docx`) avec les captures de `tests/sortie/` (lancer `npm test` avant) ; PDF et sommaire par Word.
+- Films de formation (`tests/film/`, liste dans `liste.js`) : `node tests/film/tourner.js [id ...]`, puis `node tests/film/monter.js`, puis `node tests/film/voix.js neurale` (voix Denise, Internet, `python -m pip install edge-tts truststore`). Résultat dans `tests/sortie/films/films-voix/`, à recopier dans `Films/` (hors du dépôt). Mise au point sans pauses : `FILM_RAPIDE=1 node tests/film/<id>.js`. P4 lance aussi l'Application SSF du dossier voisin `..\SSF`, sur un exercice des deux côtés.
 
 ## Publier une version
 

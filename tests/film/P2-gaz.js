@@ -8,6 +8,7 @@ executer('P2-gaz', 'Bouteilles et gaz (fiche SSF 090)', async (t) => {
     const fenetre = () => p.locator('.fenetre');
     const bloc = (n) => p.locator('table.blocs tr', { has: p.locator('td strong', { hasText: new RegExp(`^${n}$`) }) });
     await p.getByRole('heading', { name: '🤿 SSF Plongée' }).waitFor();
+    await P.mode(t);
     await P.nouveauSecours(t);
     await P.personne(t, 'Martin', 'Luc');
     await t.debutFilm();
@@ -102,7 +103,7 @@ executer('P2-gaz', 'Bouteilles et gaz (fiche SSF 090)', async (t) => {
     await t.dire('Le bloc 7 est prêt : trimix 18/45 à 198 bars, avec la seconde analyse. La fiche reste consultable et imprimable dans « Fiches de fabrication ».');
 
     await t.chapitre('Dans la main courante');
-    await t.clic(p.getByRole('tab', { name: '📋 Main courante plongée' }));
+    await t.clic(p.getByRole('tab', { name: '📋 Main courante' }));
     await t.viser(p.locator('tr', { hasText: 'Trimix 18/45 fabriqué' }));
     await t.dire('Chaque test, analyse et fabrication a écrit sa ligne Gaz, qui partira vers le PC quand la liaison sera active.');
 });

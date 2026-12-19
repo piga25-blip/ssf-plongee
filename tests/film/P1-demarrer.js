@@ -1,5 +1,6 @@
-// Film P1 : le programme, le fichier des plongeurs, ouvrir le poste plongée d'un secours, inscrire
-// plongeurs et porteurs, sortie de l'eau, main courante plongée, sauvegardes et clôture.
+// Film P1 : le programme, opérationnel ou exercice, le fichier des plongeurs, ouvrir le poste plongée
+// d'un secours, les onglets en trois parties, inscrire plongeurs et porteurs, sortie de l'eau, main
+// courante plongée, sauvegardes, clôture et suppression.
 const { executer } = require('./outils');
 
 executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
@@ -16,6 +17,16 @@ executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
         'La nouvelle version se télécharge en arrière-plan ; elle ne s\'installe que lorsque l\'on clique sur « Installer et redémarrer », jamais au milieu d\'une préparation de plongée.');
     await t.dire('Aucun calcul de décompression n\'est fait par le programme.');
 
+    await t.chapitre('Opérationnel ou exercice');
+    await t.viser(p.getByRole('button', { name: /Opérationnel/ }));
+    await t.dire('À chaque lancement, le programme demande ce que l\'on ouvre : « Opérationnel » pour les secours réels, ou « Exercice ».',
+        'Les deux sont rangés à part : un exercice ne se mélange jamais avec un vrai secours. Le fichier des plongeurs et l\'annuaire des caissons sont communs aux deux.');
+    await t.viser(p.getByRole('button', { name: /Exercice/ }));
+    await t.dire('Un exercice est marqué « EXERCICE » sur toutes ses pages, sur ses impressions et dans sa main courante.');
+    await t.clic(p.getByRole('button', { name: /Opérationnel/ }));
+    await t.viser(p.locator('.bandeau-mode'));
+    await t.dire('Le bandeau rappelle le mode choisi. « Changer » permet de passer de l\'un à l\'autre sans relancer le programme.');
+
     await t.chapitre('Le fichier des plongeurs');
     await t.clic(p.getByRole('button', { name: '📇 Fichier des plongeurs' }));
     await t.dire('Le fichier des plongeurs est gardé sur le poste d\'un secours à l\'autre : on ne ressaisit pas les mêmes personnes à chaque fois.');
@@ -30,6 +41,9 @@ executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
     await t.clic(fenetre().getByRole('button', { name: 'Enregistrer' }));
     await t.viser(p.locator('tr', { hasText: 'MARTIN' }));
     await t.dire('Luc Martin est dans le fichier. Son certificat a plus d\'un an : il est signalé en rouge.');
+    await t.viser(p.getByRole('button', { name: 'Supprimer Luc MARTIN' }));
+    await t.dire('La corbeille au bout de la ligne retire une personne du fichier, après confirmation.',
+        '« Vider le fichier » retire tout le monde : il faut alors taper le mot SUPPRIMER, et une copie du fichier est gardée sur le poste.');
     await t.clic(p.getByRole('button', { name: '← Accueil' }));
 
     await t.chapitre('Ouvrir le poste plongée d\'un secours');
@@ -40,8 +54,15 @@ executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
     await t.dire('Le nom du gestionnaire plongée signe les lignes de la main courante plongée.');
     await t.clic(fenetre().getByRole('button', { name: 'Ouvrir le poste plongée' }));
     await p.getByRole('heading', { name: /Gouffre du Soit/ }).waitFor();
-    await t.viser(p.locator('[role="tablist"]'));
-    await t.dire('Le secours est ouvert. Chaque onglet correspond à une fiche : plongeurs et porteurs, équipes plongée, bouteilles et gaz, charges, matériel, caissons et main courante plongée.');
+    await t.viser(p.locator('.onglets.groupes'));
+    await t.dire('Le secours est ouvert. Chaque onglet correspond à une fiche ; ils sont rangés en trois parties, chacune de sa couleur.');
+    await t.viser(p.locator('.groupe-onglets.controle'));
+    await t.dire('En orange, « Contrôle » : ce que l\'on vérifie avant d\'engager. Plongeurs et porteurs, bouteilles et gaz, matériel.');
+    await t.viser(p.locator('.groupe-onglets.operationnel'));
+    await t.dire('En bleu-vert, « Opérationnel » : ce que l\'on suit pendant le secours. Équipes plongée et charges.',
+        'Un secours qui a une équipe sous terre s\'ouvre directement sur les équipes.');
+    await t.viser(p.locator('.groupe-onglets.informations'));
+    await t.dire('En violet, « Informations » : ce que l\'on consigne ou consulte. La main courante et l\'annuaire des caissons.');
 
     await t.chapitre('Inscrire les plongeurs et les porteurs');
     await t.clic(p.getByRole('button', { name: '+ Ajouter un plongeur ou un porteur' }));
@@ -70,7 +91,7 @@ executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
     await t.dire('L\'intervalle de surface court depuis cette sortie.', 'Il aide à décider quand le plongeur peut repartir ; le programme ne fait aucun calcul de décompression.');
 
     await t.chapitre('La main courante plongée');
-    await t.clic(p.getByRole('tab', { name: '📋 Main courante plongée' }));
+    await t.clic(p.getByRole('tab', { name: '📋 Main courante' }));
     await t.dire('Chaque action a écrit sa ligne, numérotée PLG-001, PLG-002, et ainsi de suite.');
     await t.dire('On peut aussi écrire une ligne à la main : on choisit la catégorie, puis on tape le texte.');
     await t.choisir(p.getByLabel('Catégorie'), 'Incident');
@@ -91,6 +112,9 @@ executer('P1-demarrer', 'Installer et préparer un secours', async (t) => {
     await t.dire('Le secours clôturé reste consultable, mais plus modifiable. « Rouvrir » le remet en service en cas de besoin.');
     await t.clic(p.getByRole('button', { name: 'Rouvrir' }));
     await t.clic(p.getByRole('button', { name: '← Accueil' }));
-    await t.viser(p.getByRole('button', { name: /Gouffre du Soit/ }));
+    await t.viser(p.getByRole('button', { name: /^Gouffre du Soit/ }));
     await t.dire('Sur l\'accueil, le secours en cours est là : un clic pour y revenir.');
+    await t.viser(p.getByRole('button', { name: 'Supprimer Gouffre du Soit' }));
+    await t.dire('La corbeille de la carte supprime un secours. Pour un exercice, une confirmation suffit. Pour un secours réel, le programme met en garde, puis demande de taper le nom de la cavité.',
+        'Le secours supprimé n\'est pas effacé du disque : il part dans la corbeille du dossier des données. Un secours relié au PC ne peut pas être supprimé.');
 });
