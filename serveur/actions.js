@@ -10,12 +10,14 @@
 //   participants  [{ id, plongeurId, idPC, role, fiche, arrivee, depart, derniereSortie }]
 //                 idPC : identifiant du sauveteur dans l'application SSF, s'il a été choisi parmi les arrivés au PC
 //   mainCourante  { lignes: [{ numero, heure, auteur, categorie, texte, envoi, corrections }], prochain }
-//   blocs         [{ id, numero, volume, proprietaire, pressionService, pression, o2, he, etat, derniereAnalyse, motifRetrait, notes }]
+//   blocs         [{ id, numero, volume, proprietaire, pressionService, pression, o2, he, etat, derniereAnalyse, motifRetrait, notes, usage }]
+//                 usage : 'principal' (par défaut) | 'relais' | 'bail-out' | 'diluant' | 'o2' (diluant et O2 d'un recycleur)
 //                 etat : 'a-analyser' | 'en-fabrication' | 'pret' | 'retire' ; seul un bloc « pret » est utilisable
 //   charges       [{ id, numero, description, destination, action, blocIds, entree, objectif, sortie, creeLe }]  (fiche SSF 086)
 //                 étapes dans l'ordre : préparée → entrée → sur objectif → sortie ; un bloc ne peut être que dans une charge non sortie
 //   equipes       [{ id, numero (= n° de l'équipe dans l'application SSF, affiché « PL n »), objectif, tableDeco, heureSortieEstimee, entree, sortie, informations, conclusion, creeLe,
-//                    membres: [{ participantId, role: 'chef'|'equipier', lignes: [{ blocId, kit, pression, melange, equipement, autonomie, tempsEstime, controle, remarque }] }] }]
+//                    membres: [{ participantId, role: 'chef'|'equipier', lignes: [{ blocId, kit, diluantId, o2Id, pression, melange, equipement, autonomie, tempsEstime, controle, remarque }] }] }]
+//                 ligne « kit » (recycleur) : diluantId et o2Id = ses deux bouteilles, blocs du registre comme les autres
 //                 (fiche SSF 087) ; préparée → entrée → sortie ; à la sortie, l'intervalle de surface des plongeurs démarre
 //                 etapes : parcours de l'équipe, siphon par siphon (S1 = premier siphon depuis le départ) :
 //                   { type: 'plonge', siphon: n, sens: 'aller'|'retour', heure, heureSortieEstimee, avant: fin estimée précédente,
@@ -160,6 +162,8 @@ const trouverParticipant = (etat, id) => {
 const remplacerParticipant = (etat, p) => ({ ...etat, participants: etat.participants.map(x => (x.id === p.id ? p : x)) });
 
 // ---------------------------------------------------------------- bouteilles et gaz (SSF 090)
+const USAGES_BLOC = { principal: 'principal', relais: 'relais / déco', 'bail-out': 'bail-out', diluant: 'diluant recycleur', o2: 'O2 recycleur' };
+const O2_RECYCLEUR_MIN = 98; // en dessous : avertissement (pas de refus) sur un bloc « O2 recycleur »
 const ETATS_BLOC = { 'a-analyser': 'à analyser', 'en-fabrication': 'en fabrication', pret: 'prêt', retire: 'hors service' };
 const ETAPES_090 = [
     ['remplissageO2', 'Remplissage O2'], ['verifO2', 'Vérification O2'],
@@ -259,7 +263,9 @@ const heureDuJour = (hhmm, maintenant) => {
 const ETAPES_CHARGE = [['entree', 'entrée'], ['objectif', 'sur objectif'], ['sortie', 'sortie']];
 const etapeCharge = (c) => (c.sortie ? 'sortie' : c.objectif ? 'objectif' : c.entree ? 'entree' : 'preparee');
 const chargeDuBloc = (etat, blocId) => (etat.charges || []).find(c => !c.sortie && c.blocIds.includes(blocId));
-const equipeDuBloc = (etat, blocId) => (etat.equipes || []).find(q => !q.sortie && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
+// Blocs d'une ligne d'équipe : le bloc, ou le diluant et l'O2 d'un recycleur
+const blocsDeLigne = (l) => [l.blocId, l.diluantId, l.o2Id].filter(Boolean);
+const equipeDuBloc = (etat, blocId) => (etat.equipes || []).find(q => !q.sortie && q.membres.some(m => m.lignes.some(l => blocsDeLigne(l).includes(blocId))));
 const equipeDuParticipant = (etat, pid) => (etat.equipes || []).find(q => !q.sortie && q.membres.some(m => m.participantId === pid));
 const blocLibre = (etat, b) => {
     const c = chargeDuBloc(etat, b.id);
@@ -363,7 +369,7 @@ const sortirDeLEau = (etat, q, heure) => {
     });
     return [suivant, avant];
 };
-const LIGNE_VIDE = { blocId: null, kit: '', pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' };
+const LIGNE_VIDE = { blocId: null, kit: '', diluantId: null, o2Id: null, pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' };
 const minutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && isFinite(n) && n >= 0 ? n : null; };
 
 const champsEquipe = (etat, c, avant) => {
@@ -392,21 +398,27 @@ const champsEquipe = (etat, c, avant) => {
             vus.add(p.id);
             const autre = equipeDuParticipant(etat, p.id);
             if (autre && autre.id !== avant.id) throw refus(`${nom} est déjà dans l'équipe PL ${autre.numero}.`);
-            const lignes = (m.lignes || []).filter(l => l && (l.blocId || texteNet(l.kit) || texteNet(l.equipement))).map(l => {
+            const prendre = (id, usage) => {
+                const b = trouverBloc(etat, id);
+                if (blocsVus.has(b.id)) throw refus(`Le bloc ${b.numero} est attribué deux fois.`);
+                blocsVus.add(b.id);
+                if (usage && (b.usage || 'principal') !== usage) throw refus(`Le bloc ${b.numero} n'est pas noté « ${USAGES_BLOC[usage]} » dans Bouteilles et gaz.`);
+                const u = blocUtilisable(etat, b.id);
+                if (!u.ok) throw refus(u.raison);
+                const ch = chargeDuBloc(etat, b.id);
+                if (ch) throw refus(`Le bloc ${b.numero} est dans la charge ${ch.numero}.`);
+                const qb = equipeDuBloc(etat, b.id);
+                if (qb && qb.id !== avant.id) throw refus(`Le bloc ${b.numero} est attribué à l'équipe PL ${qb.numero}.`);
+                return b.id;
+            };
+            const lignes = (m.lignes || []).filter(l => l && (l.blocId || l.diluantId || l.o2Id || texteNet(l.kit) || texteNet(l.equipement))).map(l => {
                 const ligne = { ...LIGNE_VIDE };
                 ['kit', 'pression', 'melange', 'equipement', 'autonomie', 'tempsEstime', 'remarque'].forEach(k => { ligne[k] = texteNet(l[k]); });
                 ligne.controle = !!l.controle;
-                if (l.blocId) {
-                    const b = trouverBloc(etat, l.blocId);
-                    if (blocsVus.has(b.id)) throw refus(`Le bloc ${b.numero} est attribué deux fois.`);
-                    blocsVus.add(b.id);
-                    const u = blocUtilisable(etat, b.id);
-                    if (!u.ok) throw refus(u.raison);
-                    const ch = chargeDuBloc(etat, b.id);
-                    if (ch) throw refus(`Le bloc ${b.numero} est dans la charge ${ch.numero}.`);
-                    const qb = equipeDuBloc(etat, b.id);
-                    if (qb && qb.id !== avant.id) throw refus(`Le bloc ${b.numero} est attribué à l'équipe PL ${qb.numero}.`);
-                    ligne.blocId = b.id;
+                if (l.blocId) ligne.blocId = prendre(l.blocId);
+                else {
+                    if (l.diluantId) ligne.diluantId = prendre(l.diluantId, 'diluant');
+                    if (l.o2Id) ligne.o2Id = prendre(l.o2Id, 'o2');
                 }
                 return ligne;
             });
@@ -418,11 +430,24 @@ const champsEquipe = (etat, c, avant) => {
 
 // Texte d'une ligne de matériel : « bloc 7 (12 L, Trimix 18/45, 198 b) » ou « Recycleur JJ »
 const texteLigne = (etat, l) => {
+    const bloc = (id) => etat.blocs.find(x => x.id === id) || {};
     if (l.blocId) {
-        const b = etat.blocs.find(x => x.id === l.blocId) || {};
+        const b = bloc(l.blocId);
         return `bloc ${b.numero}${b.volume ? ` ${b.volume} L` : ''}`;
     }
-    return l.kit || l.equipement;
+    const lies = [l.diluantId && `dil. bloc ${bloc(l.diluantId).numero}`, l.o2Id && `O2 bloc ${bloc(l.o2Id).numero}`].filter(Boolean);
+    return `${l.kit || l.equipement || 'recycleur'}${lies.length ? ` (${lies.join(', ')})` : ''}`;
+};
+// Pression et mélange d'une ligne : ceux du bloc, ou « 200 / 190 » et « Dil. Trimix 10/50 · O2 100 % » d'un recycleur
+const gazDeLigne = (etat, l) => {
+    const bloc = (id) => etat.blocs.find(x => x.id === id);
+    if (l.blocId) { const b = bloc(l.blocId); return b ? { pression: b.pression != null ? String(b.pression) : l.pression, melange: nomMelange(b.o2, b.he) } : {}; }
+    const d = l.diluantId && bloc(l.diluantId), o = l.o2Id && bloc(l.o2Id);
+    if (!d && !o) return {};
+    return {
+        pression: [d, o].filter(Boolean).map(b => (b.pression != null ? b.pression : '?')).join(' / '),
+        melange: [d && `Dil. ${nomMelange(d.o2, d.he)}`, o && `O2 ${o.o2 != null ? `${o.o2} %` : '?'}`].filter(Boolean).join(' · '),
+    };
 };
 const resumeEquipe = (etat, q) => q.membres.map(m => {
     const p = etat.participants.find(x => x.id === m.participantId);
@@ -454,6 +479,10 @@ const champsBloc = (c, avant = {}, etat = null) => {
     if ('pressionService' in c) b.pressionService = nombre(c.pressionService, 'Pression de service', { max: 400, vide: true });
     if ('pression' in c) b.pression = nombre(c.pression, 'Pression', { max: 400, vide: true });
     if ('notes' in c) b.notes = texteNet(c.notes);
+    if ('usage' in c) {
+        if (c.usage && !USAGES_BLOC[c.usage]) throw refus('Usage du bloc inconnu.');
+        b.usage = c.usage || 'principal';
+    }
     if (!b.numero) throw refus('Le numéro du bloc est obligatoire.');
     return b;
 };
@@ -628,7 +657,7 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         // ------------------------------------------------------------ bouteilles et gaz
         case 'bloc-ajouter': {
-            const b = champsBloc(action.champs || {}, { proprietaire: '', participantId: null, volume: null, pressionService: null, pression: null, notes: '' }, etat);
+            const b = champsBloc(action.champs || {}, { proprietaire: '', participantId: null, volume: null, pressionService: null, pression: null, notes: '', usage: 'principal' }, etat);
             if (etat.blocs.some(x => x.numero.toLowerCase() === b.numero.toLowerCase())) throw refus(`Le bloc ${b.numero} est déjà dans le registre.`);
             // contenu 'air' : gonflé au compresseur, à tester à son arrivée (ensuite les regonflages n'en demandent plus) ;
             // sinon (mélange) à analyser
@@ -642,7 +671,7 @@ const appliquer = (etatRecu, action, maintenant) => {
 
         // Plusieurs blocs d'un même propriétaire en une fois (tout ou rien)
         case 'blocs-ajouter': {
-            const lignes = (action.blocs || []).filter(l => Object.entries(l || {}).some(([k, v]) => k !== 'contenu' && texteNet(v)));
+            const lignes = (action.blocs || []).filter(l => Object.entries(l || {}).some(([k, v]) => k !== 'contenu' && k !== 'usage' && texteNet(v)));
             if (!lignes.length) throw refus('Indiquez au moins un bloc.');
             const commun = { participantId: action.participantId || null, proprietaire: action.proprietaire || '' };
             let suivant = etat;
@@ -685,8 +714,10 @@ const appliquer = (etatRecu, action, maintenant) => {
                 return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
                     `Bloc ${b.numero}${b.proprietaire ? ` de ${b.proprietaire}` : ''} : air testé (O2 ${t.o2} %)${pret.pression ? `, ${pret.pression} b` : ''} par ${par} : prêt (responsable gonflage ${responsable})`);
             }
+            const usage = b.usage && b.usage !== 'principal' ? ` (${USAGES_BLOC[b.usage]})` : '';
+            const alerteO2 = b.usage === 'o2' && t.o2 < O2_RECYCLEUR_MIN ? ` — ⚠ O2 à ${t.o2} % pour un bloc O2 recycleur (attendu au moins ${O2_RECYCLEUR_MIN} %)` : '';
             return ecrireMC(remplacerBloc(etat, pret), heure, 'Gaz',
-                `Bloc ${b.numero} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} : prêt (gestionnaire ${par}, vérificateur ${verificateur}, TRSP ${trsp})`);
+                `Bloc ${b.numero}${usage} analysé ${nomMelange(t.o2, t.he)} (O2 ${t.o2} %, He ${t.he} %)${pret.pression ? `, ${pret.pression} b` : ''} : prêt (gestionnaire ${par}, vérificateur ${verificateur}, TRSP ${trsp})${alerteO2}`);
         }
 
         // Regonflé à l'air au compresseur : prêt sans nouveau test s'il a déjà été testé ou analysé, sinon à tester
@@ -910,7 +941,7 @@ const appliquer = (etatRecu, action, maintenant) => {
                 if (p.depart) throw refus(`${nomComplet(p.fiche)} est parti du secours.`);
                 if (!m.lignes.length) throw refus(`${nomComplet(p.fiche)} n'a ni bouteille ni kit.`);
                 m.lignes.forEach(l => {
-                    if (l.blocId) { const u = blocUtilisable(etat, l.blocId); if (!u.ok) throw refus(u.raison); }
+                    blocsDeLigne(l).forEach(id => { const u = blocUtilisable(etat, id); if (!u.ok) throw refus(u.raison); });
                     if (!l.controle) throw refus(`Contrôle du matériel non fait : ${nomComplet(p.fiche)}, ${texteLigne(etat, l)}.`);
                 });
             });
@@ -919,16 +950,16 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (!sortieEstimee) throw refus('Indiquez l\'heure de fin de plongée estimée.');
             if (sortieEstimee <= heure) throw refus('La fin de plongée estimée doit être après le début.');
             // pression et mélange des blocs figés à l'entrée
-            const membres = q.membres.map(m => ({ ...m, lignes: m.lignes.map(l => {
-                if (!l.blocId) return l;
-                const b = etat.blocs.find(x => x.id === l.blocId);
-                return { ...l, pression: b.pression != null ? String(b.pression) : l.pression, melange: nomMelange(b.o2, b.he) };
-            }) }));
+            const membres = q.membres.map(m => ({ ...m, lignes: m.lignes.map(l => (blocsDeLigne(l).length ? { ...l, ...gazDeLigne(etat, l) } : l)) }));
             const entree = { ...q, membres, entree: heure, heureSortieEstimee: sortieEstimee,
                 etapes: [{ type: 'plonge', siphon: 1, sens: 'aller', heure, heureSortieEstimee: sortieEstimee, avant: null }] };
             const etatS = profondeurSiphon(nommerSiphon(etat, 1, action.nomSiphon), 1, action.profondeurSiphon);
+            const recycleurs = membres.flatMap(m => m.lignes.filter(l => l.diluantId || l.o2Id).map(l => {
+                const p = etat.participants.find(x => x.id === m.participantId);
+                return `${p ? nomComplet(p.fiche) : '?'} : ${l.kit || 'recycleur'} (${l.melange})`;
+            }));
             return ecrireMC(remplacerEquipe(etatS, entree), heure, 'Équipes',
-                `Équipe PL ${q.numero} : début de plongée dans le ${nomSiphon(etatS, 1)} à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}`);
+                `Équipe PL ${q.numero} : début de plongée dans le ${nomSiphon(etatS, 1)} à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}${recycleurs.length ? ` ; ${recycleurs.join(' ; ')}` : ''}`);
         }
 
         case 'equipe-sortie': {
@@ -1057,7 +1088,7 @@ const appliquer = (etatRecu, action, maintenant) => {
             };
             if (q.sortie) {
                 if (q.membres.some(m => { const o = equipeDuParticipant(etat, m.participantId); return o && o.id !== q.id; })) throw refus('Un plongeur de cette équipe est maintenant dans une autre équipe.');
-                if (q.membres.some(m => m.lignes.some(l => l.blocId && (chargeDuBloc(etat, l.blocId) || equipeDuBloc(etat, l.blocId))))) throw refus('Un bloc de cette équipe est maintenant ailleurs.');
+                if (q.membres.some(m => m.lignes.some(l => blocsDeLigne(l).some(id => chargeDuBloc(etat, id) || equipeDuBloc(etat, id))))) throw refus('Un bloc de cette équipe est maintenant ailleurs.');
                 const fin = derniere && derniere.type === 'sort' && derniere.apres === 0 ? derniere : null;
                 const suivant = remettreSurface(remplacerEquipe(etat, { ...q, sortie: null, etapes: fin ? etapes.slice(0, -1) : etapes }), fin);
                 return ecrireMC(suivant, maintenant, 'Équipes', `Équipe PL ${q.numero} : fin de plongée de ${heureLisible(q.sortie)} annulée (saisie par erreur)`);
@@ -1085,6 +1116,6 @@ const appliquer = (etatRecu, action, maintenant) => {
 };
 
 module.exports = {
-    CATEGORIES, CATEGORIES_POUR_LE_PC, ROLES, FICHE_VIDE, ETATS_BLOC, ETAPES_090,
+    CATEGORIES, CATEGORIES_POUR_LE_PC, ROLES, FICHE_VIDE, ETATS_BLOC, ETAPES_090, USAGES_BLOC, O2_RECYCLEUR_MIN, blocsDeLigne, gazDeLigne,
     etatInitial, appliquer, completerEtat, nettoyerPoint, positionEquipe, nomSiphon, blocUtilisable, nomMelange, chargeDuBloc, etapeCharge, equipeDuBloc, equipeDuParticipant, nettoyerFiche, nomComplet, identifiantSecours, numeroMC, refus,
 };

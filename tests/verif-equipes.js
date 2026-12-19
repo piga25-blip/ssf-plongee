@@ -208,4 +208,34 @@ ok('points ajoutés à la check-liste : repris à la création, cochés, retiré
     assert.strictEqual(etatInitial({ nom: 'Réel', gestionnaire: 'Jean' }, T('08:00')).secours.exercice, false);
 });
 
+ok('recycleur : usage des blocs, diluant et O2 reliés à la ligne, pressions et mélanges figés, blocs occupés, alerte O2 < 98 %', () => {
+    let s = etatInitial({ nom: 'CCR', gestionnaire: 'Jean' }, T('08:00'));
+    s = appliquer(s, { type: 'participant-ajouter', role: 'plongeur', fiche: { nom: 'Martin', prenom: 'Luc' } }, T('08:01'));
+    refuse(() => appliquer(s, { type: 'blocs-ajouter', participantId: 'P1', blocs: [{ numero: '9', usage: 'nitrogène' }] }, T('08:02')), 'inconnu');
+    s = appliquer(s, { type: 'blocs-ajouter', participantId: 'P1', blocs: [
+        { numero: '12', contenu: 'melange', usage: 'diluant', volume: '3', pression: '200' },
+        { numero: '13', contenu: 'melange', usage: 'o2', volume: '3', pression: '190' },
+        { numero: '14', contenu: 'melange', usage: 'bail-out', volume: '7' }] }, T('08:02'));
+    assert.deepStrictEqual(s.blocs.map(b => b.usage), ['diluant', 'o2', 'bail-out']);
+    const analyser = (id, o2, he) => { s = appliquer(s, { type: 'bloc-analyser', id, o2, he, par: 'Jean', verificateur: 'Paul', trsp: 'Marc' }, T('08:10')); };
+    analyser('B1', 10, 50);
+    assert.ok(s.mainCourante.lignes.at(-1).texte.startsWith('Bloc 12 (diluant recycleur) analysé Trimix 10/50'), s.mainCourante.lignes.at(-1).texte);
+    analyser('B2', 96, 0);
+    assert.ok(s.mainCourante.lignes.at(-1).texte.endsWith('— ⚠ O2 à 96 % pour un bloc O2 recycleur (attendu au moins 98 %)'), 'avertissement, pas de refus');
+    assert.strictEqual(s.blocs[1].etat, 'pret');
+    analyser('B2', 99, 0);
+    analyser('B3', 32, 0);
+    const ligne = { kit: 'JJ-CCR', diluantId: 'B1', o2Id: 'B2', controle: true };
+    const equipe = (lignes) => ({ type: 'equipe-ajouter', champs: { numero: '5', objectif: 'x', membres: [{ participantId: 'P1', role: 'chef', lignes }] } });
+    refuse(() => appliquer(s, equipe([{ ...ligne, diluantId: 'B2', o2Id: 'B1' }]), T('09:00')), 'n\'est pas noté « diluant recycleur »');
+    s = appliquer(s, equipe([ligne, { blocId: 'B3', controle: true }]), T('09:00'));
+    const id = s.equipes[0].id;
+    assert.deepStrictEqual([s.equipes[0].membres[0].lignes[0].diluantId, s.equipes[0].membres[0].lignes[0].o2Id], ['B1', 'B2']);
+    refuse(() => appliquer(s, { type: 'bloc-analyser', id: 'B1', o2: 10, he: 50, par: 'Jean', verificateur: 'Paul', trsp: 'Marc' }, T('09:01')), 'équipe PL 5');
+    s = appliquer(s, { type: 'equipe-entree', id, heure: T('09:05'), heureSortieEstimee: T('09:50') }, T('09:05'));
+    const l = s.equipes[0].membres[0].lignes[0];
+    assert.deepStrictEqual([l.pression, l.melange], ['200 / 190', 'Dil. Trimix 10/50 · O2 99 %']);
+    assert.ok(s.mainCourante.lignes.at(-1).texte.endsWith('; Luc MARTIN : JJ-CCR (Dil. Trimix 10/50 · O2 99 %)'), s.mainCourante.lignes.at(-1).texte);
+});
+
 console.log(`✅ verif-equipes : ${n} vérifications`);

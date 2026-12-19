@@ -37,16 +37,27 @@ const ChoixProprietaire = ({ etat, valeur, onChange }) => {
     );
 };
 
+// Usage d'un bloc : le diluant et l'O2 d'un recycleur sont reliés à sa ligne dans l'équipe
+const USAGES_BLOC = [['principal', 'Principal'], ['relais', 'Relais / déco'], ['bail-out', 'Bail-out'], ['diluant', 'Diluant recycleur'], ['o2', 'O2 recycleur']];
+const libelleUsage = (u) => (USAGES_BLOC.find(([k]) => k === u) || USAGES_BLOC[0])[1];
+const O2_RECYCLEUR_MIN = 98;
+const ChoixUsage = ({ valeur, onChange, label }) => (
+    <select aria-label={label} value={valeur || 'principal'} onChange={e => onChange(e.target.value)}>
+        {USAGES_BLOC.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+    </select>
+);
+
 // Ajout de plusieurs blocs d'un même propriétaire, une ligne par bloc
-const LIGNE_BLOC = () => ({ numero: '', contenu: 'air', volume: '', pressionService: '', pression: '', notes: '' });
+const LIGNE_BLOC = () => ({ numero: '', contenu: 'air', usage: 'principal', volume: '', pressionService: '', pression: '', notes: '' });
 const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
     const premier = participantId || (etat.participants.find(p => !p.depart && p.role === 'plongeur') || {}).id || null;
     const [proprio, setProprio] = useState({ participantId: premier, proprietaire: '' });
     const [lignes, setLignes] = useState([LIGNE_BLOC(), LIGNE_BLOC()]);
     const changer = (i, cle, v) => {
-        const l = lignes.map((x, j) => (j === i ? { ...x, [cle]: v } : x));
+        // diluant et O2 d'un recycleur : bouteilles à analyser
+        const l = lignes.map((x, j) => (j === i ? { ...x, [cle]: v, ...(cle === 'usage' && (v === 'diluant' || v === 'o2') ? { contenu: 'melange' } : {}) } : x));
         // une ligne vide est toujours proposée à la fin
-        if (i === l.length - 1 && v && cle !== 'contenu') l.push(LIGNE_BLOC());
+        if (i === l.length - 1 && v && cle !== 'contenu' && cle !== 'usage') l.push(LIGNE_BLOC());
         setLignes(l);
     };
     const nbRemplies = lignes.filter(l => l.numero.trim()).length;
@@ -59,7 +70,7 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
                 <button type="button" className="btn principal" onClick={enregistrer} disabled={!nbRemplies}>Enregistrer {nbRemplies > 0 ? `${nbRemplies} bloc${nbRemplies > 1 ? 's' : ''}` : ''}</button></>}>
             <ChoixProprietaire etat={etat} valeur={proprio} onChange={setProprio} />
             <table className="tableau saisie-blocs">
-                <thead><tr><th>N° du bloc</th><th>Contenu</th><th>Volume (L)</th><th>Pression de service (b)</th><th>Pression actuelle (b)</th><th>Remarques</th><th></th></tr></thead>
+                <thead><tr><th>N° du bloc</th><th>Contenu</th><th>Usage</th><th>Volume (L)</th><th>Pression de service (b)</th><th>Pression actuelle (b)</th><th>Remarques</th><th></th></tr></thead>
                 <tbody>
                     {lignes.map((l, i) => (
                         <tr key={i}>
@@ -68,6 +79,7 @@ const AjoutBlocs = ({ etat, agir, montrer, participantId, onFermer }) => {
                                 <option value="air">Air (compresseur) : à tester</option>
                                 <option value="melange">Mélange : à analyser</option>
                             </select></td>
+                            <td><ChoixUsage label={`Usage, ligne ${i + 1}`} valeur={l.usage} onChange={v => changer(i, 'usage', v)} /></td>
                             <td><input aria-label={`Volume, ligne ${i + 1}`} inputMode="decimal" value={l.volume} onChange={e => changer(i, 'volume', e.target.value)} /></td>
                             <td><input aria-label={`Pression de service, ligne ${i + 1}`} inputMode="decimal" value={l.pressionService} onChange={e => changer(i, 'pressionService', e.target.value)} /></td>
                             <td><input aria-label={`Pression actuelle, ligne ${i + 1}`} inputMode="decimal" value={l.pression} onChange={e => changer(i, 'pression', e.target.value)} /></td>
@@ -290,7 +302,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                             const [libelle, type] = etatDuBloc(b);
                             return (
                                 <tr key={b.id} className={b.etat === 'retire' ? 'parti' : ''}>
-                                    <td><strong>{b.numero}</strong>{b.volume && <div className="discret-texte">{b.volume} L{b.pressionService ? ` · ${b.pressionService} b service` : ''}</div>}</td>
+                                    <td><strong>{b.numero}</strong>{b.usage && b.usage !== 'principal' && <> <Badge type={b.usage === 'o2' || b.usage === 'diluant' ? 'eau' : ''}>{libelleUsage(b.usage)}</Badge></>}{b.volume && <div className="discret-texte">{b.volume} L{b.pressionService ? ` · ${b.pressionService} b service` : ''}</div>}</td>
                                     <td>{b.participantId ? '🤿 ' : ''}{proprietaireDe(etat, b)}</td>
                                     <td><strong>{melangeDuBloc(b)}</strong><div className="discret-texte">{teneursDuBloc(b)}</div></td>
                                     <td>{b.pression != null ? `${b.pression} b` : '—'}</td>
@@ -305,7 +317,7 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                                             {b.etat === 'a-analyser' && b.gonflageAir && <button type="button" className="btn petit principal" onClick={() => setAnalyse({ id: b.id, o2: '', he: '0', pression: b.pression ?? '', par: etat.secours.gestionnaire, controle: 'air', ...nomsAir() })}>Tester</button>}
                                             {b.etat === 'a-analyser' && !b.gonflageAir && <button type="button" className="btn petit" onClick={() => setAnalyse({ id: b.id, o2: '', he: '', pression: b.pression ?? '', par: etat.secours.gestionnaire, ...nomsMelange() })}>Analyser</button>}
                                             <button type="button" className="btn petit" onClick={() => fabriquer(b)}>{b.etat === 'en-fabrication' ? 'Fiche 090' : 'Fabriquer'}</button>
-                                            <button type="button" className="btn petit" onClick={() => setEdition({ id: b.id, numero: b.numero, volume: b.volume ?? '', participantId: b.participantId || null, proprietaire: b.participantId ? '' : b.proprietaire, pressionService: b.pressionService ?? '', pression: b.pression ?? '', notes: b.notes })}>Modifier</button>
+                                            <button type="button" className="btn petit" onClick={() => setEdition({ id: b.id, numero: b.numero, volume: b.volume ?? '', participantId: b.participantId || null, proprietaire: b.participantId ? '' : b.proprietaire, pressionService: b.pressionService ?? '', pression: b.pression ?? '', notes: b.notes, usage: b.usage || 'principal' })}>Modifier</button>
                                             {b.etat !== 'en-fabrication' && <button type="button" className="btn discret petit" title="Bloc défectueux, épreuve dépassée… (noté dans la main courante)" onClick={() => retirer(b)}>Hors service</button>}
                                         </>}
                                         {!verrouille && b.etat === 'retire' && <button type="button" className="btn petit" onClick={() => agir({ type: 'bloc-remettre', id: b.id }).catch(e => montrer(e.message, 'erreur'))}>Remettre en service</button>}
@@ -349,7 +361,10 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                         <Champ label="Pression de service (b)"><input inputMode="decimal" value={edition.pressionService} onChange={e => setEdition({ ...edition, pressionService: e.target.value })} /></Champ>
                         <Champ label="Pression actuelle (b)"><input inputMode="decimal" value={edition.pression} onChange={e => setEdition({ ...edition, pression: e.target.value })} /></Champ>
                     </div>
-                    <Champ label="Remarques"><input value={edition.notes} onChange={e => setEdition({ ...edition, notes: e.target.value })} /></Champ>
+                    <div className="ligne-champs">
+                        <Champ label="Usage"><ChoixUsage label="Usage" valeur={edition.usage} onChange={v => setEdition({ ...edition, usage: v })} /></Champ>
+                        <Champ label="Remarques"><input value={edition.notes} onChange={e => setEdition({ ...edition, notes: e.target.value })} /></Champ>
+                    </div>
                 </Fenetre>
             )}
             {gonflage && (
@@ -391,6 +406,9 @@ const Gaz = ({ etat, agir, montrer, verrouille }) => {
                         <Champ label="TRSP"><input value={analyse.trsp} onChange={e => setAnalyse({ ...analyse, trsp: e.target.value })} /></Champ>
                     </div>
                     {analyse.o2 !== '' && <p className="aide">Mélange : <strong>{Melange.nomMelange(String(analyse.o2).replace(',', '.'), String(analyse.he).replace(',', '.'))}</strong></p>}
+                    {blocDe(analyse.id).usage === 'o2' && analyse.o2 !== '' && Number(String(analyse.o2).replace(',', '.')) < O2_RECYCLEUR_MIN && (
+                        <p className="alerte-douce" role="alert">⚠ Bloc « O2 recycleur » : {analyse.o2} % d'O2, moins de {O2_RECYCLEUR_MIN} % attendus. Vérifiez l'analyse ; si vous l'enregistrez, l'avertissement est noté dans la main courante.</p>
+                    )}
                     <p className="aide">Pour un bloc déjà rempli. Pour une fabrication, utilisez « Fabriquer » (fiche SSF 090, deux analyses).</p>
                 </Fenetre>
             )}

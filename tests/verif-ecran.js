@@ -378,6 +378,59 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.locator('td', { hasText: /^Équipe PL 2 : ressortie au départ, fin de plongée à \d\d:\d\d — Luc MARTIN \(chef\) : S2 équipé$/ }).waitFor();
         });
 
+        await ok('recycleur : usage des blocs, diluant et O2 reliés à la ligne de l\'équipe, avertissement O2', async () => {
+            await page.getByRole('tab', { name: '🤿 Plongeurs et porteurs' }).click();
+            await page.locator('tr', { hasText: 'MARTIN' }).getByRole('button', { name: 'Blocs' }).click();
+            await fenetre().getByLabel('N° du bloc, ligne 1').fill('D21');
+            await fenetre().getByLabel('Usage, ligne 1').selectOption('diluant');
+            assert.strictEqual(await fenetre().getByLabel('Contenu, ligne 1').inputValue(), 'melange', 'bouteille de recycleur : à analyser');
+            await fenetre().getByLabel('Volume, ligne 1').fill('3');
+            await fenetre().getByLabel('N° du bloc, ligne 2').fill('O22');
+            await fenetre().getByLabel('Usage, ligne 2').selectOption('o2');
+            await fenetre().getByLabel('Volume, ligne 2').fill('3');
+            await fenetre().getByRole('button', { name: 'Enregistrer 2 blocs' }).click();
+            await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
+            const analyser = async (numero, o2, he, pression) => {
+                await page.locator('table.blocs tr', { hasText: numero }).getByRole('button', { name: 'Analyser' }).click();
+                await fenetre().getByLabel('O2 (%)').fill(o2);
+                await fenetre().getByLabel('He (%)').fill(he);
+                await fenetre().getByLabel('Pression (b)').fill(pression);
+                await fenetre().getByLabel('Vérificateur').fill('Anne Durand');
+                await fenetre().getByLabel('TRSP').fill('Marc Petit');
+            };
+            await page.locator('table.blocs tr', { hasText: 'O22' }).getByText('O2 recycleur').waitFor();
+            await analyser('O22', '96', '0', '190');
+            await fenetre().getByRole('alert').filter({ hasText: 'moins de 98 % attendus' }).waitFor();
+            await fenetre().getByLabel('O2 (%)').fill('99');
+            assert.strictEqual(await fenetre().getByRole('alert').filter({ hasText: 'moins de 98' }).count(), 0);
+            await fenetre().getByRole('button', { name: 'Enregistrer : bloc prêt' }).click();
+            await analyser('D21', '10', '50', '200');
+            await fenetre().getByRole('button', { name: 'Enregistrer : bloc prêt' }).click();
+            await page.locator('table.blocs tr', { hasText: 'D21' }).getByText('Prêt').waitFor();
+            // équipe : la ligne recycleur reprend le JJ-CCR de sa fiche et ses deux bouteilles
+            await page.getByRole('tab', { name: '🌊 Équipes plongée' }).click();
+            await page.getByRole('button', { name: '+ Nouvelle équipe plongée' }).click();
+            const f = fenetre();
+            await f.getByLabel('N° d\'équipe').fill('3');
+            await f.getByLabel('Ajouter un plongeur à l\'équipe').selectOption({ label: 'Luc MARTIN' });
+            assert.strictEqual(await f.getByLabel('Kit 1 de Luc MARTIN', { exact: true }).inputValue(), 'JJ-CCR');
+            assert.strictEqual(await f.getByLabel('Diluant 1 de Luc MARTIN', { exact: true }).locator('option:checked').innerText(), 'Bloc D21 · 3 L');
+            assert.strictEqual(await f.getByLabel('O2 1 de Luc MARTIN', { exact: true }).locator('option:checked').innerText(), 'Bloc O22 · 3 L');
+            await f.locator('table.lignes-087 tr', { hasText: 'Dil. Trimix 10/50 · O2 99 %' }).getByText('200 / 190 b').waitFor();
+            const options = await f.getByLabel('Bouteille ou kit 2 de Luc MARTIN').locator('option').allInnerTexts();
+            assert.ok(!options.some(o => o.includes('D21') || o.includes('O22')), 'diluant et O2 pas proposés comme bloc seul');
+            await photo('22-recycleur');
+            await f.getByRole('button', { name: 'Enregistrer' }).click();
+            const carte = page.locator('.carte-equipe', { hasText: 'Équipe PL 3' });
+            await carte.getByText('JJ-CCR (Dil. Trimix 10/50 · O2 99 %)', { exact: false }).waitFor();
+            await page.getByRole('tab', { name: '🧪 Bouteilles et gaz' }).click();
+            await page.locator('table.blocs tr', { hasText: 'D21' }).getByText('équipe PL 3').first().waitFor();
+            await page.getByRole('tab', { name: '🌊 Équipes plongée' }).click();
+            await carte.getByRole('button', { name: 'Supprimer l\'équipe PL 3' }).click();
+            await repondre('Supprimer');
+            await page.locator('.carte-equipe', { hasText: 'Équipe PL 3' }).waitFor({ state: 'detached' });
+        });
+
         await ok('matériel (SSF 088) : saisie, cases, liste type', async () => {
             await page.getByRole('tab', { name: '🧰 Matériel' }).click();
             await page.getByLabel('Nouveau matériel', { exact: true }).fill('analy');

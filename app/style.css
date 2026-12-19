@@ -290,3 +290,11 @@ legend small { font-weight: 400; color: var(--gris); }
 .choix-liste-options li.tete { font-weight: 600; }
 .choix-liste-groupe { padding: 6px 10px 2px; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); }
 .choix-liste-options .btn.petit { padding: 0 6px; }
+.alerte-douce { background: var(--orange-clair); color: var(--orange); border-radius: 6px; padding: 6px 10px; font-weight: 600; }
+.bouteilles-recycleur { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.bouteilles-recycleur label { display: flex; gap: 4px; align-items: center; font-size: .82rem; color: var(--gris); }
+.bouteilles-recycleur select { max-width: 150px; }
+.lignes-087 td:first-child { min-width: 210px; }
+.bouteilles-recycleur { display: grid; grid-template-columns: auto 1fr; gap: 4px 6px; }
+.bouteilles-recycleur label { display: contents; }
+.bouteilles-recycleur select { max-width: none; width: 100%; }

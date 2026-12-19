@@ -1,6 +1,18 @@
 // Équipes de plongée (fiche SSF 087) : composition, matériel contrôlé, entrée, sortie estimée, sortie
-const LIGNE_EQUIPE = () => ({ blocId: null, kit: '', pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' });
-const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
+const LIGNE_EQUIPE = () => ({ blocId: null, kit: '', diluantId: null, o2Id: null, pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' });
+// Blocs d'une ligne : le bloc, ou le diluant et l'O2 d'un recycleur
+const blocsDeLigne = (l) => [l.blocId, l.diluantId, l.o2Id].filter(Boolean);
+const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => blocsDeLigne(l).includes(blocId))));
+const DU_RECYCLEUR = ['diluant', 'o2'];
+// Pression et mélange d'une ligne recycleur, d'après ses deux bouteilles : « 200 / 190 », « Dil. Trimix 10/50 · O2 99 % »
+const gazRecycleur = (blocs, l) => {
+    const d = l.diluantId && blocs.find(b => b.id === l.diluantId), o = l.o2Id && blocs.find(b => b.id === l.o2Id);
+    if (!d && !o) return null;
+    return {
+        pression: [d, o].filter(Boolean).map(b => (b.pression != null ? b.pression : '?')).join(' / '),
+        melange: [d && `Dil. ${d.o2 != null ? Melange.nomMelange(d.o2, d.he) : 'à analyser'}`, o && `O2 ${o.o2 != null ? `${o.o2} %` : 'à analyser'}`].filter(Boolean).join(' · '),
+    };
+};
 const equipeActiveDuPlongeur = (etat, pid, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.participantId === pid));
 const nombreMinutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && isFinite(n) ? n : null; };
 // Parcours siphon par siphon (S1 = premier siphon depuis le départ). Où est l'équipe :
@@ -100,7 +112,7 @@ const checkListe = (etat, q, maintenant) => {
     const plongeurs = q.membres.map(m => {
         const p = etat.participants.find(x => x.id === m.participantId);
         const nom = p ? nomComplet(p.fiche) : '?';
-        const blocs = m.lignes.filter(l => l.blocId).map(l => (etat.blocs || []).find(b => b.id === l.blocId)).filter(Boolean);
+        const blocs = m.lignes.flatMap(blocsDeLigne).map(id => (etat.blocs || []).find(b => b.id === id)).filter(Boolean);
         const pasPrets = blocs.filter(b => b.etat !== 'pret');
         m.lignes.forEach(l => { const t = nombreMinutes(l.tempsEstime), au = nombreMinutes(l.autonomie); if (t != null && au != null && t > au) infos.push(`${nom} : temps estimé (${t} min) supérieur à l'autonomie (${au} min)`); });
         if (p && p.derniereSortie) infos.push(`${nom} : sorti de l'eau il y a ${duree(maintenant - new Date(p.derniereSortie))}`);
@@ -153,15 +165,27 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipe
     const participant = (id) => etat.participants.find(p => p.id === id);
     const plongeursLibres = etat.participants.filter(p => p.role === 'plongeur' && !p.depart && !equipeActiveDuPlongeur(etat, p.id, equipe && equipe.id));
     const blocsPossibles = (pid, blocActuel) => blocs.filter(b => b.id === blocActuel || (b.etat === 'pret' && !chargeActiveDuBloc(etat, b.id) && !equipeActiveDuBloc(etat, b.id, equipe && equipe.id)
-        && !q.membres.some(m => m.lignes.some(l => l.blocId === b.id))))
+        && !q.membres.some(m => m.lignes.some(l => blocsDeLigne(l).includes(b.id)))))
         .sort((a, b) => (b.participantId === pid) - (a.participantId === pid));
+    // bouteilles proposées sur la ligne d'un recycleur : celles notées diluant ou O2 recycleur
+    const bouteillesRecycleur = (pid, usage, actuel) => blocsPossibles(pid, actuel).filter(b => b.id === actuel || b.usage === usage);
+    const recycleurDe = (pid) => { const p = participant(pid); return (p && p.fiche.materiel && p.fiche.materiel.recycleur) || ''; };
+    // ligne « recycleur » : kit de la fiche, diluant et O2 choisis d'office s'il n'y en a qu'un de chaque
+    const ligneRecycleur = (pid, l = LIGNE_EQUIPE()) => {
+        const seul = (usage) => { const x = bouteillesRecycleur(pid, usage).filter(b => b.participantId === pid); return x.length === 1 ? x[0].id : null; };
+        return { ...l, blocId: null, kit: l.kit || recycleurDe(pid), diluantId: l.diluantId || seul('diluant'), o2Id: l.o2Id || seul('o2') };
+    };
 
     const changerMembre = (i, m) => setQ({ ...q, membres: q.membres.map((x, j) => (j === i ? m : x)) });
     const changerLigne = (i, k, l) => { const m = q.membres[i]; changerMembre(i, { ...m, lignes: m.lignes.map((x, j) => (j === k ? l : x)) }); };
     const ajouterMembre = (pid) => {
         if (!pid) return;
         // ses blocs prêts et libres sont proposés d'office
-        const siens = blocsPossibles(pid).filter(b => b.participantId === pid).map(b => ({ ...LIGNE_EQUIPE(), blocId: b.id }));
+        const a = blocsPossibles(pid).filter(b => b.participantId === pid);
+        const siens = [
+            ...(a.some(b => DU_RECYCLEUR.includes(b.usage)) ? [ligneRecycleur(pid)] : []),
+            ...a.filter(b => !DU_RECYCLEUR.includes(b.usage)).map(b => ({ ...LIGNE_EQUIPE(), blocId: b.id })),
+        ];
         setQ({ ...q, membres: [...q.membres, { participantId: pid, role: q.membres.some(m => m.role === 'chef') ? 'equipier' : 'chef', lignes: siens.length ? siens : [LIGNE_EQUIPE()] }] });
     };
     const choisirChef = (i) => setQ({ ...q, membres: q.membres.map((m, j) => ({ ...m, role: j === i ? 'chef' : 'equipier' })) });
@@ -226,23 +250,36 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipe
                             <tbody>
                                 {m.lignes.map((l, k) => {
                                     const b = l.blocId && blocs.find(x => x.id === l.blocId);
-                                    const pression = entree ? l.pression : b ? (b.pression ?? '') : l.pression;
-                                    const melange = entree ? l.melange : b ? Melange.nomMelange(b.o2, b.he) : l.melange;
+                                    const rec = !l.blocId && gazRecycleur(blocs, l);
+                                    const auto = !!(b || rec);
+                                    const pression = entree ? l.pression : b ? (b.pression ?? '') : rec ? rec.pression : l.pression;
+                                    const melange = entree ? l.melange : b ? Melange.nomMelange(b.o2, b.he) : rec ? rec.melange : l.melange;
+                                    const dils = bouteillesRecycleur(m.participantId, 'diluant', l.diluantId), o2s = bouteillesRecycleur(m.participantId, 'o2', l.o2Id);
+                                    const optionBloc = (x) => <option key={x.id} value={x.id}>Bloc {x.numero}{x.volume ? ` · ${x.volume} L` : ''}{x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`}</option>;
                                     const alerte = nombreMinutes(l.tempsEstime) != null && nombreMinutes(l.autonomie) != null && nombreMinutes(l.tempsEstime) > nombreMinutes(l.autonomie);
                                     const nom = p ? nomComplet(p.fiche) : '';
                                     return (
                                         <tr key={k}>
                                             <td>
-                                                <select aria-label={`Bouteille ou kit ${k + 1} de ${nom}`} value={l.blocId || ''} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, blocId: e.target.value || null })}>
-                                                    {blocsPossibles(m.participantId, l.blocId).map(x => <option key={x.id} value={x.id}>Bloc {x.numero}{x.volume ? ` · ${x.volume} L` : ''}{x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`}</option>)}
+                                                <select aria-label={`Bouteille ou kit ${k + 1} de ${nom}`} value={l.blocId || ''} disabled={compositionFigee}
+                                                    onChange={e => changerLigne(i, k, e.target.value ? { ...l, blocId: e.target.value, diluantId: null, o2Id: null } : ligneRecycleur(m.participantId, l))}>
+                                                    {blocsPossibles(m.participantId, l.blocId).filter(x => x.id === l.blocId || !DU_RECYCLEUR.includes(x.usage)).map(optionBloc)}
                                                     <option value="">Autre (kit, recycleur…)</option>
                                                 </select>
                                                 {!l.blocId && <ChoixListe liste="recycleur" label={`Kit ${k + 1} de ${nom}`} value={l.kit} disabled={compositionFigee} placeholder="ex. : recycleur JJ"
                                                     enTete={p && p.fiche.materiel && p.fiche.materiel.recycleur ? [p.fiche.materiel.recycleur] : []} onChange={v => changerLigne(i, k, { ...l, kit: v })} />}
+                                                {!l.blocId && (dils.length > 0 || o2s.length > 0 || l.diluantId || l.o2Id) && (
+                                                    <div className="bouteilles-recycleur">
+                                                        <label>Diluant <select aria-label={`Diluant ${k + 1} de ${nom}`} value={l.diluantId || ''} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, diluantId: e.target.value || null })}>
+                                                            <option value="">—</option>{dils.map(optionBloc)}</select></label>
+                                                        <label>O2 <select aria-label={`O2 ${k + 1} de ${nom}`} value={l.o2Id || ''} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, o2Id: e.target.value || null })}>
+                                                            <option value="">—</option>{o2s.map(optionBloc)}</select></label>
+                                                    </div>
+                                                )}
                                             </td>
                                             <td><input aria-label={`Équipement ${k + 1} de ${nom}`} value={l.equipement} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, equipement: e.target.value })} /></td>
-                                            <td>{l.blocId ? <span>{pression !== '' ? `${pression} b` : '—'}</span> : <input aria-label={`Pression ${k + 1} de ${nom}`} value={l.pression} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, pression: e.target.value })} className="court" />}</td>
-                                            <td>{l.blocId ? <span>{melange}</span> : <input aria-label={`Mélange ${k + 1} de ${nom}`} value={l.melange} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, melange: e.target.value })} />}</td>
+                                            <td>{auto ? <span>{pression !== '' ? `${pression} b` : '—'}</span> : <input aria-label={`Pression ${k + 1} de ${nom}`} value={l.pression} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, pression: e.target.value })} className="court" />}</td>
+                                            <td>{auto ? <span>{melange}</span> : <input aria-label={`Mélange ${k + 1} de ${nom}`} value={l.melange} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, melange: e.target.value })} />}</td>
                                             <td><input aria-label={`Autonomie ${k + 1} de ${nom}`} inputMode="numeric" className="court" value={l.autonomie} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, autonomie: e.target.value })} /></td>
                                             <td><input aria-label={`Temps estimé ${k + 1} de ${nom}`} inputMode="numeric" className={'court' + (alerte ? ' champ-alerte' : '')} title={alerte ? 'Temps estimé supérieur à l\'autonomie' : ''} value={l.tempsEstime} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, tempsEstime: e.target.value })} /></td>
                                             <td className="controle">
@@ -255,7 +292,7 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipe
                                 })}
                             </tbody>
                         </table>
-                        {!compositionFigee && <button type="button" className="btn petit" onClick={() => changerMembre(i, { ...m, lignes: [...m.lignes, { ...LIGNE_EQUIPE(), blocId: (blocsPossibles(m.participantId)[0] || {}).id || null }] })}>+ Bouteille ou kit</button>}
+                        {!compositionFigee && <button type="button" className="btn petit" onClick={() => changerMembre(i, { ...m, lignes: [...m.lignes, { ...LIGNE_EQUIPE(), blocId: (blocsPossibles(m.participantId).filter(x => !DU_RECYCLEUR.includes(x.usage))[0] || {}).id || null }] })}>+ Bouteille ou kit</button>}
                     </fieldset>
                 );
             })}
@@ -443,7 +480,9 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC =
                                                 <strong>{p ? nomComplet(p.fiche) : '?'}</strong>{m.role === 'chef' && <Badge>chef d'équipe</Badge>}
                                                 <span className="discret-texte"> — {m.lignes.map(l => {
                                                     const b = l.blocId && (etat.blocs || []).find(x => x.id === l.blocId);
-                                                    return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${l.melange ? ` (${l.melange})` : ''}`;
+                                                    const rec = !b && !q.entree && gazRecycleur(etat.blocs || [], l);
+                                                    const mel = rec ? rec.melange : l.melange;
+                                                    return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${mel ? ` (${mel})` : ''}`;
                                                 }).join(', ') || 'aucun matériel'}{m.lignes.length > 0 && !q.entree && m.lignes.some(l => !l.controle) ? ' · contrôle à faire' : ''}</span>
                                             </li>
                                         );

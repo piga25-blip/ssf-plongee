@@ -1526,10 +1526,28 @@ const ChoixProprietaire = ({
   })));
 };
 
+// Usage d'un bloc : le diluant et l'O2 d'un recycleur sont reliés à sa ligne dans l'équipe
+const USAGES_BLOC = [['principal', 'Principal'], ['relais', 'Relais / déco'], ['bail-out', 'Bail-out'], ['diluant', 'Diluant recycleur'], ['o2', 'O2 recycleur']];
+const libelleUsage = u => (USAGES_BLOC.find(([k]) => k === u) || USAGES_BLOC[0])[1];
+const O2_RECYCLEUR_MIN = 98;
+const ChoixUsage = ({
+  valeur,
+  onChange,
+  label
+}) => /*#__PURE__*/React.createElement("select", {
+  "aria-label": label,
+  value: valeur || 'principal',
+  onChange: e => onChange(e.target.value)
+}, USAGES_BLOC.map(([k, l]) => /*#__PURE__*/React.createElement("option", {
+  key: k,
+  value: k
+}, l)));
+
 // Ajout de plusieurs blocs d'un même propriétaire, une ligne par bloc
 const LIGNE_BLOC = () => ({
   numero: '',
   contenu: 'air',
+  usage: 'principal',
   volume: '',
   pressionService: '',
   pression: '',
@@ -1549,12 +1567,16 @@ const AjoutBlocs = ({
   });
   const [lignes, setLignes] = useState([LIGNE_BLOC(), LIGNE_BLOC()]);
   const changer = (i, cle, v) => {
+    // diluant et O2 d'un recycleur : bouteilles à analyser
     const l = lignes.map((x, j) => j === i ? {
       ...x,
-      [cle]: v
+      [cle]: v,
+      ...(cle === 'usage' && (v === 'diluant' || v === 'o2') ? {
+        contenu: 'melange'
+      } : {})
     } : x);
     // une ligne vide est toujours proposée à la fin
-    if (i === l.length - 1 && v && cle !== 'contenu') l.push(LIGNE_BLOC());
+    if (i === l.length - 1 && v && cle !== 'contenu' && cle !== 'usage') l.push(LIGNE_BLOC());
     setLignes(l);
   };
   const nbRemplies = lignes.filter(l => l.numero.trim()).length;
@@ -1588,7 +1610,7 @@ const AjoutBlocs = ({
     onChange: setProprio
   }), /*#__PURE__*/React.createElement("table", {
     className: "tableau saisie-blocs"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "N\xB0 du bloc"), /*#__PURE__*/React.createElement("th", null, "Contenu"), /*#__PURE__*/React.createElement("th", null, "Volume (L)"), /*#__PURE__*/React.createElement("th", null, "Pression de service (b)"), /*#__PURE__*/React.createElement("th", null, "Pression actuelle (b)"), /*#__PURE__*/React.createElement("th", null, "Remarques"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, lignes.map((l, i) => /*#__PURE__*/React.createElement("tr", {
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "N\xB0 du bloc"), /*#__PURE__*/React.createElement("th", null, "Contenu"), /*#__PURE__*/React.createElement("th", null, "Usage"), /*#__PURE__*/React.createElement("th", null, "Volume (L)"), /*#__PURE__*/React.createElement("th", null, "Pression de service (b)"), /*#__PURE__*/React.createElement("th", null, "Pression actuelle (b)"), /*#__PURE__*/React.createElement("th", null, "Remarques"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, lignes.map((l, i) => /*#__PURE__*/React.createElement("tr", {
     key: i
   }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
     "aria-label": `N° du bloc, ligne ${i + 1}`,
@@ -1603,7 +1625,11 @@ const AjoutBlocs = ({
     value: "air"
   }, "Air (compresseur) : \xE0 tester"), /*#__PURE__*/React.createElement("option", {
     value: "melange"
-  }, "M\xE9lange : \xE0 analyser"))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+  }, "M\xE9lange : \xE0 analyser"))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(ChoixUsage, {
+    label: `Usage, ligne ${i + 1}`,
+    valeur: l.usage,
+    onChange: v => changer(i, 'usage', v)
+  })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
     "aria-label": `Volume, ligne ${i + 1}`,
     inputMode: "decimal",
     value: l.volume,
@@ -2139,7 +2165,9 @@ const Gaz = ({
     return /*#__PURE__*/React.createElement("tr", {
       key: b.id,
       className: b.etat === 'retire' ? 'parti' : ''
-    }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, b.numero), b.volume && /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, b.numero), b.usage && b.usage !== 'principal' && /*#__PURE__*/React.createElement(React.Fragment, null, " ", /*#__PURE__*/React.createElement(Badge, {
+      type: b.usage === 'o2' || b.usage === 'diluant' ? 'eau' : ''
+    }, libelleUsage(b.usage))), b.volume && /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
     }, b.volume, " L", b.pressionService ? ` · ${b.pressionService} b service` : '')), /*#__PURE__*/React.createElement("td", null, b.participantId ? '🤿 ' : '', proprietaireDe(etat, b)), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, melangeDuBloc(b)), /*#__PURE__*/React.createElement("div", {
       className: "discret-texte"
@@ -2205,7 +2233,8 @@ const Gaz = ({
         proprietaire: b.participantId ? '' : b.proprietaire,
         pressionService: b.pressionService ?? '',
         pression: b.pression ?? '',
-        notes: b.notes
+        notes: b.notes,
+        usage: b.usage || 'principal'
       })
     }, "Modifier"), b.etat !== 'en-fabrication' && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -2302,7 +2331,18 @@ const Gaz = ({
       ...edition,
       pression: e.target.value
     })
-  }))), /*#__PURE__*/React.createElement(Champ, {
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "ligne-champs"
+  }, /*#__PURE__*/React.createElement(Champ, {
+    label: "Usage"
+  }, /*#__PURE__*/React.createElement(ChoixUsage, {
+    label: "Usage",
+    valeur: edition.usage,
+    onChange: v => setEdition({
+      ...edition,
+      usage: v
+    })
+  })), /*#__PURE__*/React.createElement(Champ, {
     label: "Remarques"
   }, /*#__PURE__*/React.createElement("input", {
     value: edition.notes,
@@ -2310,7 +2350,7 @@ const Gaz = ({
       ...edition,
       notes: e.target.value
     })
-  }))), gonflage && /*#__PURE__*/React.createElement(Fenetre, {
+  })))), gonflage && /*#__PURE__*/React.createElement(Fenetre, {
     titre: `Bloc ${blocDe(gonflage.id).numero} gonflé à l'air`,
     onFermer: () => setGonflage(null),
     pied: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
@@ -2469,7 +2509,10 @@ const Gaz = ({
     })
   }))), analyse.o2 !== '' && /*#__PURE__*/React.createElement("p", {
     className: "aide"
-  }, "M\xE9lange : ", /*#__PURE__*/React.createElement("strong", null, Melange.nomMelange(String(analyse.o2).replace(',', '.'), String(analyse.he).replace(',', '.')))), /*#__PURE__*/React.createElement("p", {
+  }, "M\xE9lange : ", /*#__PURE__*/React.createElement("strong", null, Melange.nomMelange(String(analyse.o2).replace(',', '.'), String(analyse.he).replace(',', '.')))), blocDe(analyse.id).usage === 'o2' && analyse.o2 !== '' && Number(String(analyse.o2).replace(',', '.')) < O2_RECYCLEUR_MIN && /*#__PURE__*/React.createElement("p", {
+    className: "alerte-douce",
+    role: "alert"
+  }, "\u26A0 Bloc \xAB O2 recycleur \xBB : ", analyse.o2, " % d'O2, moins de ", O2_RECYCLEUR_MIN, " % attendus. V\xE9rifiez l'analyse ; si vous l'enregistrez, l'avertissement est not\xE9 dans la main courante."), /*#__PURE__*/React.createElement("p", {
     className: "aide"
   }, "Pour un bloc d\xE9j\xE0 rempli. Pour une fabrication, utilisez \xAB Fabriquer \xBB (fiche SSF 090, deux analyses).")), ficheOuverte && /*#__PURE__*/React.createElement(Fiche090, {
     key: ficheOuverte.id,
@@ -2741,6 +2784,8 @@ const Charges = ({
 const LIGNE_EQUIPE = () => ({
   blocId: null,
   kit: '',
+  diluantId: null,
+  o2Id: null,
   pression: '',
   melange: '',
   equipement: '',
@@ -2749,7 +2794,20 @@ const LIGNE_EQUIPE = () => ({
   controle: false,
   remarque: ''
 });
-const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
+// Blocs d'une ligne : le bloc, ou le diluant et l'O2 d'un recycleur
+const blocsDeLigne = l => [l.blocId, l.diluantId, l.o2Id].filter(Boolean);
+const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => blocsDeLigne(l).includes(blocId))));
+const DU_RECYCLEUR = ['diluant', 'o2'];
+// Pression et mélange d'une ligne recycleur, d'après ses deux bouteilles : « 200 / 190 », « Dil. Trimix 10/50 · O2 99 % »
+const gazRecycleur = (blocs, l) => {
+  const d = l.diluantId && blocs.find(b => b.id === l.diluantId),
+    o = l.o2Id && blocs.find(b => b.id === l.o2Id);
+  if (!d && !o) return null;
+  return {
+    pression: [d, o].filter(Boolean).map(b => b.pression != null ? b.pression : '?').join(' / '),
+    melange: [d && `Dil. ${d.o2 != null ? Melange.nomMelange(d.o2, d.he) : 'à analyser'}`, o && `O2 ${o.o2 != null ? `${o.o2} %` : 'à analyser'}`].filter(Boolean).join(' · ')
+  };
+};
 const equipeActiveDuPlongeur = (etat, pid, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.participantId === pid));
 const nombreMinutes = v => {
   const n = Number(String(v ?? '').replace(',', '.'));
@@ -2917,7 +2975,7 @@ const checkListe = (etat, q, maintenant) => {
   const plongeurs = q.membres.map(m => {
     const p = etat.participants.find(x => x.id === m.participantId);
     const nom = p ? nomComplet(p.fiche) : '?';
-    const blocs = m.lignes.filter(l => l.blocId).map(l => (etat.blocs || []).find(b => b.id === l.blocId)).filter(Boolean);
+    const blocs = m.lignes.flatMap(blocsDeLigne).map(id => (etat.blocs || []).find(b => b.id === id)).filter(Boolean);
     const pasPrets = blocs.filter(b => b.etat !== 'pret');
     m.lignes.forEach(l => {
       const t = nombreMinutes(l.tempsEstime),
@@ -3027,7 +3085,27 @@ const FicheEquipe = ({
   const blocs = etat.blocs || [];
   const participant = id => etat.participants.find(p => p.id === id);
   const plongeursLibres = etat.participants.filter(p => p.role === 'plongeur' && !p.depart && !equipeActiveDuPlongeur(etat, p.id, equipe && equipe.id));
-  const blocsPossibles = (pid, blocActuel) => blocs.filter(b => b.id === blocActuel || b.etat === 'pret' && !chargeActiveDuBloc(etat, b.id) && !equipeActiveDuBloc(etat, b.id, equipe && equipe.id) && !q.membres.some(m => m.lignes.some(l => l.blocId === b.id))).sort((a, b) => (b.participantId === pid) - (a.participantId === pid));
+  const blocsPossibles = (pid, blocActuel) => blocs.filter(b => b.id === blocActuel || b.etat === 'pret' && !chargeActiveDuBloc(etat, b.id) && !equipeActiveDuBloc(etat, b.id, equipe && equipe.id) && !q.membres.some(m => m.lignes.some(l => blocsDeLigne(l).includes(b.id)))).sort((a, b) => (b.participantId === pid) - (a.participantId === pid));
+  // bouteilles proposées sur la ligne d'un recycleur : celles notées diluant ou O2 recycleur
+  const bouteillesRecycleur = (pid, usage, actuel) => blocsPossibles(pid, actuel).filter(b => b.id === actuel || b.usage === usage);
+  const recycleurDe = pid => {
+    const p = participant(pid);
+    return p && p.fiche.materiel && p.fiche.materiel.recycleur || '';
+  };
+  // ligne « recycleur » : kit de la fiche, diluant et O2 choisis d'office s'il n'y en a qu'un de chaque
+  const ligneRecycleur = (pid, l = LIGNE_EQUIPE()) => {
+    const seul = usage => {
+      const x = bouteillesRecycleur(pid, usage).filter(b => b.participantId === pid);
+      return x.length === 1 ? x[0].id : null;
+    };
+    return {
+      ...l,
+      blocId: null,
+      kit: l.kit || recycleurDe(pid),
+      diluantId: l.diluantId || seul('diluant'),
+      o2Id: l.o2Id || seul('o2')
+    };
+  };
   const changerMembre = (i, m) => setQ({
     ...q,
     membres: q.membres.map((x, j) => j === i ? m : x)
@@ -3042,10 +3120,11 @@ const FicheEquipe = ({
   const ajouterMembre = pid => {
     if (!pid) return;
     // ses blocs prêts et libres sont proposés d'office
-    const siens = blocsPossibles(pid).filter(b => b.participantId === pid).map(b => ({
+    const a = blocsPossibles(pid).filter(b => b.participantId === pid);
+    const siens = [...(a.some(b => DU_RECYCLEUR.includes(b.usage)) ? [ligneRecycleur(pid)] : []), ...a.filter(b => !DU_RECYCLEUR.includes(b.usage)).map(b => ({
       ...LIGNE_EQUIPE(),
       blocId: b.id
-    }));
+    }))];
     setQ({
       ...q,
       membres: [...q.membres, {
@@ -3219,8 +3298,16 @@ const FicheEquipe = ({
       className: "tableau lignes-087"
     }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Bouteille / kit"), /*#__PURE__*/React.createElement("th", null, "\xC9quipement sp\xE9cifique"), /*#__PURE__*/React.createElement("th", null, "Pression"), /*#__PURE__*/React.createElement("th", null, "M\xE9lange"), /*#__PURE__*/React.createElement("th", null, "Autonomie maxi (min)"), /*#__PURE__*/React.createElement("th", null, "Temps de plong\xE9e estim\xE9 (min)"), /*#__PURE__*/React.createElement("th", null, "Contr\xF4le mat\xE9riel"), !compositionFigee && /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, m.lignes.map((l, k) => {
       const b = l.blocId && blocs.find(x => x.id === l.blocId);
-      const pression = entree ? l.pression : b ? b.pression ?? '' : l.pression;
-      const melange = entree ? l.melange : b ? Melange.nomMelange(b.o2, b.he) : l.melange;
+      const rec = !l.blocId && gazRecycleur(blocs, l);
+      const auto = !!(b || rec);
+      const pression = entree ? l.pression : b ? b.pression ?? '' : rec ? rec.pression : l.pression;
+      const melange = entree ? l.melange : b ? Melange.nomMelange(b.o2, b.he) : rec ? rec.melange : l.melange;
+      const dils = bouteillesRecycleur(m.participantId, 'diluant', l.diluantId),
+        o2s = bouteillesRecycleur(m.participantId, 'o2', l.o2Id);
+      const optionBloc = x => /*#__PURE__*/React.createElement("option", {
+        key: x.id,
+        value: x.id
+      }, "Bloc ", x.numero, x.volume ? ` · ${x.volume} L` : '', x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`);
       const alerte = nombreMinutes(l.tempsEstime) != null && nombreMinutes(l.autonomie) != null && nombreMinutes(l.tempsEstime) > nombreMinutes(l.autonomie);
       const nom = p ? nomComplet(p.fiche) : '';
       return /*#__PURE__*/React.createElement("tr", {
@@ -3229,14 +3316,13 @@ const FicheEquipe = ({
         "aria-label": `Bouteille ou kit ${k + 1} de ${nom}`,
         value: l.blocId || '',
         disabled: compositionFigee,
-        onChange: e => changerLigne(i, k, {
+        onChange: e => changerLigne(i, k, e.target.value ? {
           ...l,
-          blocId: e.target.value || null
-        })
-      }, blocsPossibles(m.participantId, l.blocId).map(x => /*#__PURE__*/React.createElement("option", {
-        key: x.id,
-        value: x.id
-      }, "Bloc ", x.numero, x.volume ? ` · ${x.volume} L` : '', x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`)), /*#__PURE__*/React.createElement("option", {
+          blocId: e.target.value,
+          diluantId: null,
+          o2Id: null
+        } : ligneRecycleur(m.participantId, l))
+      }, blocsPossibles(m.participantId, l.blocId).filter(x => x.id === l.blocId || !DU_RECYCLEUR.includes(x.usage)).map(optionBloc), /*#__PURE__*/React.createElement("option", {
         value: ""
       }, "Autre (kit, recycleur\u2026)")), !l.blocId && /*#__PURE__*/React.createElement(ChoixListe, {
         liste: "recycleur",
@@ -3249,7 +3335,29 @@ const FicheEquipe = ({
           ...l,
           kit: v
         })
-      })), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
+      }), !l.blocId && (dils.length > 0 || o2s.length > 0 || l.diluantId || l.o2Id) && /*#__PURE__*/React.createElement("div", {
+        className: "bouteilles-recycleur"
+      }, /*#__PURE__*/React.createElement("label", null, "Diluant ", /*#__PURE__*/React.createElement("select", {
+        "aria-label": `Diluant ${k + 1} de ${nom}`,
+        value: l.diluantId || '',
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          diluantId: e.target.value || null
+        })
+      }, /*#__PURE__*/React.createElement("option", {
+        value: ""
+      }, "\u2014"), dils.map(optionBloc))), /*#__PURE__*/React.createElement("label", null, "O2 ", /*#__PURE__*/React.createElement("select", {
+        "aria-label": `O2 ${k + 1} de ${nom}`,
+        value: l.o2Id || '',
+        disabled: compositionFigee,
+        onChange: e => changerLigne(i, k, {
+          ...l,
+          o2Id: e.target.value || null
+        })
+      }, /*#__PURE__*/React.createElement("option", {
+        value: ""
+      }, "\u2014"), o2s.map(optionBloc))))), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("input", {
         "aria-label": `Équipement ${k + 1} de ${nom}`,
         value: l.equipement,
         disabled: compositionFigee,
@@ -3257,7 +3365,7 @@ const FicheEquipe = ({
           ...l,
           equipement: e.target.value
         })
-      })), /*#__PURE__*/React.createElement("td", null, l.blocId ? /*#__PURE__*/React.createElement("span", null, pression !== '' ? `${pression} b` : '—') : /*#__PURE__*/React.createElement("input", {
+      })), /*#__PURE__*/React.createElement("td", null, auto ? /*#__PURE__*/React.createElement("span", null, pression !== '' ? `${pression} b` : '—') : /*#__PURE__*/React.createElement("input", {
         "aria-label": `Pression ${k + 1} de ${nom}`,
         value: l.pression,
         disabled: compositionFigee,
@@ -3266,7 +3374,7 @@ const FicheEquipe = ({
           pression: e.target.value
         }),
         className: "court"
-      })), /*#__PURE__*/React.createElement("td", null, l.blocId ? /*#__PURE__*/React.createElement("span", null, melange) : /*#__PURE__*/React.createElement("input", {
+      })), /*#__PURE__*/React.createElement("td", null, auto ? /*#__PURE__*/React.createElement("span", null, melange) : /*#__PURE__*/React.createElement("input", {
         "aria-label": `Mélange ${k + 1} de ${nom}`,
         value: l.melange,
         disabled: compositionFigee,
@@ -3333,7 +3441,7 @@ const FicheEquipe = ({
         ...m,
         lignes: [...m.lignes, {
           ...LIGNE_EQUIPE(),
-          blocId: (blocsPossibles(m.participantId)[0] || {}).id || null
+          blocId: (blocsPossibles(m.participantId).filter(x => !DU_RECYCLEUR.includes(x.usage))[0] || {}).id || null
         }]
       })
     }, "+ Bouteille ou kit"));
@@ -3694,7 +3802,9 @@ const Equipes = ({
         className: "discret-texte"
       }, " \u2014 ", m.lignes.map(l => {
         const b = l.blocId && (etat.blocs || []).find(x => x.id === l.blocId);
-        return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${l.melange ? ` (${l.melange})` : ''}`;
+        const rec = !b && !q.entree && gazRecycleur(etat.blocs || [], l);
+        const mel = rec ? rec.melange : l.melange;
+        return b ? `bloc ${b.numero} (${q.entree ? l.melange : Melange.nomMelange(b.o2, b.he)})` : `${l.kit || '?'}${mel ? ` (${mel})` : ''}`;
       }).join(', ') || 'aucun matériel', m.lignes.length > 0 && !q.entree && m.lignes.some(l => !l.controle) ? ' · contrôle à faire' : ''));
     })), !q.entree && /*#__PURE__*/React.createElement(CheckListe, {
       liste: checkListe(etat, q, maintenant),
