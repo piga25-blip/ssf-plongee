@@ -196,8 +196,14 @@ const demarrer = async (id, { debut = 'reel', env = {} } = {}) => {
         const tt = new Tuto(pt, journal);
         tt.enPreparation = t.enPreparation;
         tt.app = nav;
-        const poste = { nav, video: pt.video(), donneesT, largeur: 1400, hauteur: 900, nom,
+        const poste = { nav, video: pt.video(), donneesT, largeur: 1400, hauteur: 900, nom, balises: [],
             minuterie: setInterval(() => pt.evaluate(() => window.__film && window.__film.vieillir()).catch(() => {}), 500) };
+        // Repère de synchronisation du PC aussi : sa vidéo a son propre retard, recalé au montage
+        let nB = 0;
+        poste.baliseur = setInterval(() => {
+            const i = nB++, envoi = Date.now();
+            pt.evaluate((n) => window.__film && window.__film.balise(n), i).then(() => poste.balises.push({ t: Math.round((envoi + Date.now()) / 2), i })).catch(() => {});
+        }, 2000);
         postes.push(poste);
         tutosPostes.push(tt);
         return tt;
@@ -208,9 +214,10 @@ const demarrer = async (id, { debut = 'reel', env = {} } = {}) => {
         journal.postes = [];
         for (const tb of postes) {
             clearInterval(tb.minuterie);
+            clearInterval(tb.baliseur);
             const videoT = tb.video ? await tb.video.path() : null;
             await tb.nav.close().catch(() => {});
-            journal.postes.push({ video: videoT, fermeture: tb.fermeTot || Date.now(), largeur: tb.largeur, hauteur: tb.hauteur, nom: tb.nom });
+            journal.postes.push({ video: videoT, fermeture: tb.fermeTot || Date.now(), largeur: tb.largeur, hauteur: tb.hauteur, nom: tb.nom, balises: tb.balises });
             try { fs.rmSync(tb.donneesT, { recursive: true, force: true }); } catch (e) { /* encore verrouillé */ }
         }
         if (journal.postes.length === 1) journal.tablette = journal.postes[0];
@@ -244,11 +251,10 @@ const duree = f => Number(execFileSync(FF + 'ffprobe', ['-v', 'error', '-show_en
 // puis l'heure de chaque marque est recalée par interpolation entre les balises voisines.
 // Les marques sont ainsi exprimées dans le temps de la vidéo (calculs de monter.js et voix.js
 // inchangés : debutVideo = fermeture − durée).
-const synchroniser = (journal) => {
-    const dv = duree(journal.video);
-    const debutVideo = journal.fermeture - dv * 1000;
+// Changements de couleur du repère retrouvés dans une vidéo, appariés aux heures d'affichage
+const apparier = (fichier, listeBalises) => {
     const IPS = 25;
-    const brut = execFileSync(FF + 'ffmpeg', ['-v', 'error', '-i', journal.video, '-vf', `fps=${IPS},crop=4:4:4:4,scale=1:1`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
+    const brut = execFileSync(FF + 'ffmpeg', ['-v', 'error', '-i', fichier, '-vf', `fps=${IPS},crop=4:4:4:4,scale=1:1`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
     const couleur = (r, g, b) => r > 150 && g < 100 && b < 100 ? 0 : g > 150 && r < 100 && b < 100 ? 1 : b > 150 && r < 100 && g < 100 ? 2 : -1;
     const changements = [];
     let avant = -1;
@@ -258,7 +264,7 @@ const synchroniser = (journal) => {
         if (c >= 0) avant = c;
     }
     // Appariement dans l'ordre : chaque changement vu ↔ la prochaine balise de même couleur
-    const balises = [...journal.balises].sort((a, b) => a.t - b.t);
+    const balises = [...listeBalises].sort((a, b) => a.t - b.t);
     const paires = [];
     let j = 0;
     for (const ch of changements) {
@@ -266,6 +272,16 @@ const synchroniser = (journal) => {
         while (k < balises.length && k < j + 3 && balises[k].i % 3 !== ch.c) k++;
         if (k < balises.length && balises[k].i % 3 === ch.c) { paires.push({ t: balises[k].t, v: ch.v }); j = k + 1; }
     }
+    return paires;
+};
+
+// Médiane
+const mediane = (l) => { const x = [...l].sort((a, b) => a - b); return x[Math.floor(x.length / 2)]; };
+
+const synchroniser = (journal) => {
+    const dv = duree(journal.video);
+    const debutVideo = journal.fermeture - dv * 1000;
+    const paires = apparier(journal.video, journal.balises);
     if (paires.length < 2) return;
     const video = (t) => {
         let a = paires[0], b = paires[1];
@@ -276,7 +292,15 @@ const synchroniser = (journal) => {
     };
     const retards = paires.map(p => p.v - (p.t - debutVideo) / 1000);
     for (const m of journal.marques) m.t = Math.round(debutVideo + video(m.t) * 1000);
-    journal.synchro = { balises: paires.length, retardMin: Math.min(...retards).toFixed(2), retardMax: Math.max(...retards).toFixed(2) };
+    journal.synchro = { balises: paires.length, retardMin: Math.min(...retards).toFixed(2), retardMax: Math.max(...retards).toFixed(2), retard: mediane(retards) };
+    // Autres postes : heure réelle du début de leur vidéo (debutVideo), d'après leurs propres repères
+    for (const po of journal.postes || []) {
+        if (!po.video || !po.balises || po.balises.length < 2) continue;
+        try {
+            const pp = apparier(po.video, po.balises);
+            if (pp.length >= 2) { po.debutVideo = Math.round(mediane(pp.map(x => x.t - x.v * 1000))); po.synchro = pp.length; }
+        } catch (e) { console.error('synchronisation du poste impossible :', e.message); }
+    }
 };
 
 const assembler = (journal, segments, dossierVideo) => {
@@ -392,7 +416,8 @@ class Tuto {
         await this.onde(p);
         await locator.first().click();
         if (!options.iso) await locator.first().fill('');
-        if (this.enPreparation || RAPIDE) await locator.first().fill(String(options.iso || texte));
+        // Champs date / heure (iso) : toujours remplis d'un coup (la frappe lettre par lettre y décale les heures)
+        if (this.enPreparation || RAPIDE || options.iso) await locator.first().fill(String(options.iso || texte));
         else await locator.first().pressSequentially(String(texte), { delay: RYTHME.lettre * Math.min(1, this.cadence * 1.4) * 1000 });
         await this.rythme(1.2 * this.cadence);
     }

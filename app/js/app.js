@@ -3009,7 +3009,7 @@ const Equipes = ({
     className: "cartes-equipes"
   }, triees.map(q => {
     const [libelle, type] = etatEquipe(q);
-    const retard = q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee);
+    const retard = q.entree && !q.sortie && q.heureSortieEstimee && Math.max(maintenant, Date.now()) > new Date(q.heureSortieEstimee);
     const reste = q.entree && !q.sortie && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
     return /*#__PURE__*/React.createElement("div", {
       key: q.id,
@@ -3835,11 +3835,11 @@ const Secours = ({
     onClick: cloturer
   }, "Cl\xF4turer"))), /*#__PURE__*/React.createElement("div", {
     className: "imprime-seulement entete-impression"
-  }, "SSF Plong\xE9e \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), (etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee)).map(q => /*#__PURE__*/React.createElement("div", {
+  }, "SSF Plong\xE9e \u2014 ", ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, ''), " \u2014 imprim\xE9 le ", dateCourte(new Date().toISOString()), " \xE0 ", heureCourte(new Date().toISOString())), (etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && Math.max(maintenant, Date.now()) > new Date(q.heureSortieEstimee)).map(q => /*#__PURE__*/React.createElement("div", {
     key: q.id,
     className: "bandeau-retard non-imprime",
     role: "alert"
-  }, "\u26A0 \xC9quipe PL ", q.numero, " en retard de ", duree(maintenant - new Date(q.heureSortieEstimee)), " (fin de plong\xE9e estim\xE9e ", heureCourte(q.heureSortieEstimee), ")", onglet !== 'equipes' && /*#__PURE__*/React.createElement("button", {
+  }, "\u26A0 \xC9quipe PL ", q.numero, " en retard de ", duree(Math.max(maintenant, Date.now()) - new Date(q.heureSortieEstimee)), " (fin de plong\xE9e estim\xE9e ", heureCourte(q.heureSortieEstimee), ")", onglet !== 'equipes' && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn petit",
     onClick: () => setOnglet('equipes')

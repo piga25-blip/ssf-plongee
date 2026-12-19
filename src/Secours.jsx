@@ -70,9 +70,9 @@ const Secours = ({ id, onRetour, montrer }) => {
                 </div>
             </div>
             <div className="imprime-seulement entete-impression">SSF Plongée — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
-            {(etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee)).map(q => (
+            {(etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && Math.max(maintenant, Date.now()) > new Date(q.heureSortieEstimee)).map(q => (
                 <div key={q.id} className="bandeau-retard non-imprime" role="alert">
-                    ⚠ Équipe PL {q.numero} en retard de {duree(maintenant - new Date(q.heureSortieEstimee))} (fin de plongée estimée {heureCourte(q.heureSortieEstimee)})
+                    ⚠ Équipe PL {q.numero} en retard de {duree(Math.max(maintenant, Date.now()) - new Date(q.heureSortieEstimee))} (fin de plongée estimée {heureCourte(q.heureSortieEstimee)})
                     {onglet !== 'equipes' && <button type="button" className="btn petit" onClick={() => setOnglet('equipes')}>Voir les équipes</button>}
                 </div>
             ))}

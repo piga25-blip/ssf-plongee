@@ -118,6 +118,7 @@ executer('P4-liaison', 'Liaison avec le PC et arrivés sur site', async (t) => {
     await pc.vite(() => pc.clic(pc.bouton(/Main Courante/)));
     const recue = pc.page.locator('tbody tr:visible', { hasText: 'Visibilité nulle' }).first();
     await recue.waitFor({ timeout: 15000 });
+    await pc.rythme(1);   // laisser voir la ligne arriver avant l'explication
     await pc.viser(recue);
     await t.dire('Au PC, elle arrive dans la main courante, catégorie « Plongée », avec son numéro et son heure. Un incident arrive comme message important.',
         'Partent ainsi les lignes Équipes, Gaz, Charges et Incident. L\'entrée en cavité et les points phone restent notés par le PC.');
@@ -139,6 +140,7 @@ executer('P4-liaison', 'Liaison avec le PC et arrivés sur site', async (t) => {
     await p.locator('tr', { hasText: 'Eau à nouveau claire' }).filter({ hasText: 'Envoyée au PC' }).waitFor({ timeout: 20000 });
     const recue2 = pc.page.locator('tbody tr:visible', { hasText: 'Eau à nouveau claire' }).first();
     await recue2.waitFor({ timeout: 15000 });
+    await pc.rythme(1);
     await pc.viser(recue2);
     await t.dire('La ligne est arrivée au PC. Une ligne reçue deux fois n\'y est jamais gardée en double.');
 });

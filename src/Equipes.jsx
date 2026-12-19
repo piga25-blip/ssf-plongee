@@ -202,7 +202,7 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
                 <div className="cartes-equipes">
                     {triees.map(q => {
                         const [libelle, type] = etatEquipe(q);
-                        const retard = q.entree && !q.sortie && q.heureSortieEstimee && maintenant > new Date(q.heureSortieEstimee);
+                        const retard = q.entree && !q.sortie && q.heureSortieEstimee && Math.max(maintenant, Date.now()) > new Date(q.heureSortieEstimee);
                         const reste = q.entree && !q.sortie && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
                         return (
                             <div key={q.id} className={'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')}>

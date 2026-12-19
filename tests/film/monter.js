@@ -122,7 +122,11 @@ ${evts.join('\n')}
         const fenetres = [{ nom: 'SSF Plongée (poste plongée)', largeur: 1400, hauteur: 900, entree: 1, decalage: 0 },
             ...autresPostes.map((po, i) => ({ ...po, entree: i + 2,
                 // la vidéo d'un poste commence à l'ouverture de sa fenêtre
-                decalage: Math.max(0, (po.fermeture - duree(po.video) * 1000 - debutVideo) / 1000 - coupe) }))];
+                // recalé sur ses repères quand il en a : même instant réel que la vidéo principale
+                decalage: (po.debutVideo && journal.synchro
+                    ? (po.debutVideo - debutVideo) / 1000 + journal.synchro.retard - coupe
+                    : (po.fermeture - duree(po.video) * 1000 - debutVideo) / 1000 - coupe) }))];
+        // Poste ouvert pendant la préparation (décalage négatif) : le début de sa vidéo est coupé d'autant
         autresPostes.forEach(po => entrees.push('-i', po.video));
         const paysages = fenetres.filter(f => f.largeur > f.hauteur), portraits = fenetres.filter(f => f.largeur <= f.hauteur);
         const HZ = 790, ECART = 16;
@@ -146,7 +150,9 @@ ${evts.join('\n')}
         const echappe = s => s.replace(/\\/g, '\\\\').replace(/'/g, "’").replace(/:/g, '\\:');
         const parties = fenetres.map(f => f.entree === 1
             ? `[1:v]trim=start=${coupe.toFixed(2)},setpts=PTS-STARTPTS,fps=25,scale=${f.w}:${f.h}[v1]`
-            : `[${f.entree}:v]fps=25,scale=${f.w}:${f.h},setpts=PTS-STARTPTS+${f.decalage.toFixed(3)}/TB[v${f.entree}]`);
+            : f.decalage < 0
+                ? `[${f.entree}:v]trim=start=${(-f.decalage).toFixed(3)},setpts=PTS-STARTPTS,fps=25,scale=${f.w}:${f.h}[v${f.entree}]`
+                : `[${f.entree}:v]fps=25,scale=${f.w}:${f.h},setpts=PTS-STARTPTS+${f.decalage.toFixed(3)}/TB[v${f.entree}]`);
         parties.push(`[0:v]drawbox=x=0:y=900:w=1920:h=180:color=0x1e293b:t=fill[b0]`);
         fenetres.forEach((f, i) => parties.push(`[b${i}][v${f.entree}]overlay=x=${f.x}:y=${f.y}:eof_action=pass[b${i + 1}]`));
         const etiquettes = fenetres.map(f => `drawtext=fontfile=arialbd.ttf:text='${echappe(f.nom)}':fontcolor=white:fontsize=20:box=1:boxcolor=0x0f172a@0.8:boxborderw=6:x=${f.x + 6}:y=${f.y + 6}`).join(',');
