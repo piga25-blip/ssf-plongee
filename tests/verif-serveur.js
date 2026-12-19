@@ -86,6 +86,18 @@ const { demarrerServeur } = require('../serveur/serveur');
             assert.deepStrictEqual(s.pointsAjoutes, [{ texte: 'Topo à jour', pour: 'equipe', feu: false, id: 'A1' }]);
         });
 
+        await ok('listes déroulantes du matériel : choix ajoutés sans doublon, retirés, liste inconnue refusée', async () => {
+            assert.deepStrictEqual((await appel('GET', 'api/listes')).donnees.ajouts, {});
+            await appel('POST', 'api/listes', { liste: 'recycleur', valeur: ' Triton  RB ' });
+            await appel('POST', 'api/listes', { liste: 'recycleur', valeur: 'triton rb' });
+            let l = (await appel('POST', 'api/listes', { liste: 'commun', valeur: 'Treuil' })).donnees;
+            assert.deepStrictEqual(l.ajouts, { recycleur: ['triton rb'], commun: ['Treuil'] });
+            l = (await appel('POST', 'api/listes', { liste: 'commun', valeur: 'TREUIL', retirer: true })).donnees;
+            assert.deepStrictEqual(l.ajouts.commun, []);
+            assert.strictEqual((await appel('POST', 'api/listes', { liste: 'chaussettes', valeur: 'x' })).code, 400);
+            assert.strictEqual((await appel('POST', 'api/listes', { liste: 'commun', valeur: '  ' })).code, 400);
+        });
+
         await ok('adresse inconnue', async () => {
             assert.strictEqual((await appel('GET', 'api/rien')).code, 404);
             assert.strictEqual((await appel('GET', 'api/secours/absent')).code, 400);

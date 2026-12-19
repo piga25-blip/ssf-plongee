@@ -8,6 +8,8 @@
 //   de sa dernière modification.
 // - materiel-type.json : liste type du matériel commun (la malle plongée), reprise dans un secours.
 // - points-type.json : points ajoutés à la check-liste de départ, repris par chaque nouveau secours.
+// - listes-choix.json : choix ajoutés par l'utilisateur aux listes déroulantes du matériel (fiche du
+//   plongeur : recycleur, détendeurs… ; matériel commun). Les choix prédéfinis sont dans l'application.
 
 const fs = require('fs');
 const path = require('path');
@@ -22,12 +24,14 @@ const ecrire = (fichier, objet) => {
 const lire = (fichier) => { try { return JSON.parse(fs.readFileSync(fichier, 'utf8')); } catch (e) { return null; } };
 const net = (v, max = 500) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 
+const LISTES_CHOIX = ['recycleur', 'detendeurs', 'eclairage', 'ordinateur', 'combinaison', 'autre', 'commun'];
 const CHAMPS_CAISSON = ['region', 'ville', 'etablissement', 'service', 'adresse', 'telephones', 'mail', 'horaires', 'remarque'];
 
 const creerAnnuaires = (racine, horloge = () => new Date().toISOString()) => {
     const fichierCaissons = path.join(racine, 'caissons.json');
     const fichierMateriel = path.join(racine, 'materiel-type.json');
     const fichierPoints = path.join(racine, 'points-type.json');
+    const fichierListes = path.join(racine, 'listes-choix.json');
 
     const caissonsDeDepart = () => {
         const d = JSON.parse(fs.readFileSync(path.join(__dirname, 'caissons-2017.json'), 'utf8'));
@@ -91,6 +95,21 @@ const creerAnnuaires = (racine, horloge = () => new Date().toISOString()) => {
                 .filter(x => x.materiel);
             const r = { articles: propres, majLe: horloge() };
             ecrire(fichierMateriel, r);
+            return r;
+        },
+
+        listesChoix: () => lire(fichierListes) || { ajouts: {}, majLe: null },
+
+        // Ajoute un choix à une liste (sans doublon, casse ignorée) ou le retire (retirer: true)
+        modifierListeChoix({ liste, valeur, retirer }) {
+            const cle = net(liste, 40);
+            const v = net(valeur, 120);
+            if (!LISTES_CHOIX.includes(cle)) throw refus('Liste inconnue.');
+            if (!v) throw refus('Indiquez le choix à ajouter.');
+            const a = lire(fichierListes) || { ajouts: {} };
+            const l = (a.ajouts[cle] || []).filter(x => x.toLowerCase() !== v.toLowerCase());
+            const r = { ajouts: { ...a.ajouts, [cle]: retirer ? l : [...l, v].sort((x, y) => x.localeCompare(y, 'fr')) }, majLe: horloge() };
+            ecrire(fichierListes, r);
             return r;
         },
 

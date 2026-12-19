@@ -48,8 +48,23 @@ const SORTIE = path.join(__dirname, 'sortie');
             await fenetre().getByLabel('Club ou département').fill('SSF 25');
             await fenetre().getByLabel('Trimix').check();
             await fenetre().getByLabel('Date du certificat médical').fill('2025-01-10');
-            await fenetre().getByLabel('Recycleur', { exact: true }).nth(1).fill('JJ-CCR');
+            // matériel : choix dans la liste prédéfinie, puis un choix ajouté à la liste du poste
+            const recycleur = fenetre().getByLabel('Recycleur', { exact: true }).nth(1);
+            await recycleur.fill('jj');
+            await fenetre().getByRole('option', { name: 'JJ-CCR' }).click();
+            assert.strictEqual(await recycleur.inputValue(), 'JJ-CCR');
+            const detendeurs = fenetre().getByLabel('Détendeurs', { exact: true });
+            await detendeurs.fill('Apeks XL4');
+            await fenetre().getByRole('option', { name: '+ Ajouter « Apeks XL4 » à la liste' }).click();
+            await detendeurs.fill('xl4');
+            await fenetre().locator('li.choix-liste-groupe', { hasText: 'Ajoutés sur ce poste' }).waitFor();
+            await fenetre().getByRole('option').filter({ hasText: 'Apeks XL4' }).click();
+            await fenetre().getByLabel('Éclairage', { exact: true }).fill('');
+            await fenetre().getByLabel('Éclairage', { exact: true }).press('ArrowDown');
+            assert.ok(await fenetre().getByRole('option').count() > 5, 'liste ouverte au clavier');
             await photo('01-fiche-plongeur');
+            await fenetre().getByLabel('Éclairage', { exact: true }).press('Escape');
+            assert.strictEqual(await fenetre().getByRole('option').count(), 0, 'Échap ferme la liste, pas la fiche');
             await fenetre().getByRole('button', { name: 'Enregistrer' }).click();
             await page.locator('td', { hasText: 'MARTIN' }).waitFor();
             assert.ok(await page.getByText('⚠').count() > 0, 'certificat de plus d\'un an signalé');
@@ -365,6 +380,11 @@ const SORTIE = path.join(__dirname, 'sortie');
 
         await ok('matériel (SSF 088) : saisie, cases, liste type', async () => {
             await page.getByRole('tab', { name: '🧰 Matériel' }).click();
+            await page.getByLabel('Nouveau matériel', { exact: true }).fill('analy');
+            await page.getByRole('option', { name: 'Analyseur O2 / He' }).click();
+            assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Quantité du nouveau matériel', 'liste choisie : on passe à la quantité');
+            await page.keyboard.press('Enter');
+            await page.getByLabel('Analyseur O2 / He vérifié', { exact: true }).waitFor();
             await page.getByLabel('Nouveau matériel', { exact: true }).fill('Dévidoir 50 m');
             await page.getByLabel('Quantité du nouveau matériel').fill('3');
             await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
@@ -378,14 +398,14 @@ const SORTIE = path.join(__dirname, 'sortie');
             await page.getByLabel('Dévidoir 50 m vérifié', { exact: true }).check();
             await page.getByLabel('Quantité de Dévidoir 50 m').fill('4');
             await page.getByLabel('Commentaire sur Dévidoir 50 m').click(); // quitter la case enregistre
-            await page.getByText(/2.*matériels · .*1.*vérifié · .*1.*au PC/).waitFor();
+            await page.getByText(/3.*matériels · .*1.*vérifié · .*1.*au PC/).waitFor();
             await page.getByRole('button', { name: '📤 Enregistrer comme liste type' }).click();
             await repondre('Enregistrer la liste type');
-            await page.getByRole('button', { name: '📥 Reprendre la liste type (2)' }).click();
+            await page.getByRole('button', { name: '📥 Reprendre la liste type (3)' }).click();
             await page.getByText('Toute la liste type est déjà sur la fiche.').waitFor();
             await photo('14-materiel');
             const t = JSON.parse(fs.readFileSync(path.join(donnees, 'materiel-type.json'), 'utf8'));
-            assert.deepStrictEqual(t.articles.map(x => [x.materiel, x.quantite]), [['Dévidoir 50 m', '4'], ['Kit de secours', '']]);
+            assert.deepStrictEqual(t.articles.map(x => [x.materiel, x.quantite]), [['Analyseur O2 / He', ''], ['Dévidoir 50 m', '4'], ['Kit de secours', '']]);
         });
 
         await ok('caissons (SSF 079) : annuaire, appel noté dans la main courante, vérification', async () => {

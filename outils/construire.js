@@ -5,7 +5,7 @@ const path = require('path');
 const Babel = require('./babel.min.js');
 
 const ORDRE = [
-    'outils.jsx', 'api.jsx', 'composants.jsx', 'FichePlongeur.jsx', 'FichierPlongeurs.jsx',
+    'outils.jsx', 'api.jsx', 'composants.jsx', 'Listes.jsx', 'FichePlongeur.jsx', 'FichierPlongeurs.jsx',
     'Participants.jsx', 'MainCourante.jsx', 'Gaz.jsx', 'Charges.jsx', 'Equipes.jsx', 'Temps.jsx', 'Materiel.jsx', 'Caissons.jsx', 'Liaison.jsx', 'Secours.jsx', 'Accueil.jsx', 'App.jsx',
 ];
 const src = path.join(__dirname, '..', 'src');

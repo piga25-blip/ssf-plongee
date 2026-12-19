@@ -28,6 +28,8 @@
 // GET    /api/mise-a-jour                  { statut: aucune | telechargement | prete, version, pourcent } ; POST /api/mise-a-jour/installer
 // GET    /api/materiel-type                liste type du matériel commun (SSF 088)
 // POST   /api/materiel-type                { articles }
+// GET    /api/listes                       choix ajoutés aux listes déroulantes du matériel
+// POST   /api/listes                       { liste, valeur, retirer? }
 // GET    /api/points-type                  points ajoutés à la check-liste, repris par les nouveaux secours
 // POST   /api/points-type                  { points }
 
@@ -113,6 +115,11 @@ const demarrerServeur = ({ racine, dossierApp = path.join(__dirname, '..', 'app'
         if (ressource === 'materiel-type') {
             if (m === 'GET' && !id) return envoyerJSON(res, 200, annuaires.materielType());
             if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.enregistrerMaterielType((await lireCorps(req)).articles));
+        }
+
+        if (ressource === 'listes') {
+            if (m === 'GET' && !id) return envoyerJSON(res, 200, annuaires.listesChoix());
+            if (m === 'POST' && !id) return envoyerJSON(res, 200, annuaires.modifierListeChoix(await lireCorps(req)));
         }
 
         if (ressource === 'points-type') {

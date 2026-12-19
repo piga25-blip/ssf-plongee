@@ -46,6 +46,7 @@ const Materiel = ({ etat, agir, montrer, verrouille }) => {
     const [type, setType] = useState(null);
     const [nouveau, setNouveau] = useState({ materiel: '', quantite: '', commentaire: '' });
     const champNouveau = useRef(null);
+    const champQuantite = useRef(null);
     useEffect(() => { api.materielType().then(setType).catch(() => {}); }, []);
 
     const ajouter = (e) => {
@@ -89,8 +90,9 @@ const Materiel = ({ etat, agir, montrer, verrouille }) => {
             </table>
             {!verrouille && (
                 <form className="ajout-materiel non-imprime" onSubmit={ajouter}>
-                    <input ref={champNouveau} value={nouveau.materiel} onChange={e => setNouveau({ ...nouveau, materiel: e.target.value })} placeholder="Matériel (ex. : dévidoir 50 m)" aria-label="Nouveau matériel" />
-                    <input className="court" value={nouveau.quantite} onChange={e => setNouveau({ ...nouveau, quantite: e.target.value })} placeholder="Qté" aria-label="Quantité du nouveau matériel" />
+                    <ChoixListe liste="commun" inputRef={champNouveau} value={nouveau.materiel} onChange={v => setNouveau(n => ({ ...n, materiel: v }))}
+                        onChoisir={() => setTimeout(() => champQuantite.current && champQuantite.current.focus(), 0)} placeholder="Matériel (▾ pour la liste)" label="Nouveau matériel" className="large" />
+                    <input ref={champQuantite} className="court" value={nouveau.quantite} onChange={e => setNouveau({ ...nouveau, quantite: e.target.value })} placeholder="Qté" aria-label="Quantité du nouveau matériel" />
                     <input value={nouveau.commentaire} onChange={e => setNouveau({ ...nouveau, commentaire: e.target.value })} placeholder="Commentaire" aria-label="Commentaire du nouveau matériel" />
                     <button type="submit" className="btn principal" disabled={!nouveau.materiel.trim()}>Ajouter</button>
                 </form>

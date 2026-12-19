@@ -1,6 +1,5 @@
 // Plongeurs et porteurs présents sur le secours. sauveteursPC : sauveteurs arrivés au PC (liaison
 // connectée), null sinon ; ils peuvent être inscrits directement, plusieurs à la fois.
-const sansAccents = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const Participants = ({ etat, agir, montrer, verrouille, sauveteursPC = null, onActualiserPC }) => {
     const [blocsDe, setBlocsDe] = useState(null);     // participant dont on ajoute les blocs
     const nbBlocs = (id) => (etat.blocs || []).filter(b => b.participantId === id && b.etat !== 'retire').length;

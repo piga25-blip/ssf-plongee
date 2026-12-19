@@ -57,10 +57,10 @@ const FichePlongeur = ({ fiche, onChange, avecRole, role, onRole }) => {
                 </div>
             </fieldset>
             <fieldset>
-                <legend>Matériel personnel</legend>
+                <legend>Matériel personnel <small>(▾ : choisir dans la liste ; ce qui n'y est pas peut y être ajouté)</small></legend>
                 <div className="ligne-champs">
                     {MATERIEL.map(([k, l]) => (
-                        <Champ key={k} label={l}><input value={f.materiel[k]} onChange={e => majDans('materiel', k, e.target.value)} /></Champ>
+                        <Champ key={k} label={l}><ChoixListe liste={k} label={l} value={f.materiel[k]} onChange={v => majDans('materiel', k, v)} /></Champ>
                     ))}
                 </div>
             </fieldset>

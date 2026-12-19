@@ -237,7 +237,8 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipe
                                                     {blocsPossibles(m.participantId, l.blocId).map(x => <option key={x.id} value={x.id}>Bloc {x.numero}{x.volume ? ` · ${x.volume} L` : ''}{x.participantId === m.participantId ? '' : ` (${x.proprietaire || '?'})`}</option>)}
                                                     <option value="">Autre (kit, recycleur…)</option>
                                                 </select>
-                                                {!l.blocId && <input aria-label={`Kit ${k + 1} de ${nom}`} value={l.kit} disabled={compositionFigee} placeholder="ex. : recycleur JJ" onChange={e => changerLigne(i, k, { ...l, kit: e.target.value })} />}
+                                                {!l.blocId && <ChoixListe liste="recycleur" label={`Kit ${k + 1} de ${nom}`} value={l.kit} disabled={compositionFigee} placeholder="ex. : recycleur JJ"
+                                                    enTete={p && p.fiche.materiel && p.fiche.materiel.recycleur ? [p.fiche.materiel.recycleur] : []} onChange={v => changerLigne(i, k, { ...l, kit: v })} />}
                                             </td>
                                             <td><input aria-label={`Équipement ${k + 1} de ${nom}`} value={l.equipement} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, equipement: e.target.value })} /></td>
                                             <td>{l.blocId ? <span>{pression !== '' ? `${pression} b` : '—'}</span> : <input aria-label={`Pression ${k + 1} de ${nom}`} value={l.pression} disabled={compositionFigee} onChange={e => changerLigne(i, k, { ...l, pression: e.target.value })} className="court" />}</td>

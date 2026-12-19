@@ -275,3 +275,18 @@ legend small { font-weight: 400; color: var(--gris); }
 .mesures-plongee .ligne-mesure { display: flex; gap: 14px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
 .mesures-plongee .ligne-mesure > span { min-width: 140px; font-weight: 600; }
 .mesures-plongee input { width: 64px; padding: 4px 6px; }
+
+/* Liste déroulante du matériel : case libre, ▾, choix prédéfinis et ajoutés sur ce poste */
+.choix-liste { position: relative; display: flex; align-items: stretch; min-width: 0; }
+.choix-liste > input { flex: 1; min-width: 0; padding-right: 26px; }
+.ajout-materiel .choix-liste.large { flex: 2; }
+.choix-liste-fleche { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 22px; border: 0; background: none; color: var(--gris); cursor: pointer; font-size: .9rem; }
+.choix-liste-fleche:hover { color: #0e7490; }
+.choix-liste-options { position: absolute; top: 100%; left: 0; right: 0; min-width: 240px; z-index: 50; margin: 2px 0 0; padding: 4px 0; list-style: none;
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 6px 18px rgba(15, 23, 42, .15); max-height: 280px; overflow-y: auto; text-align: left; }
+.choix-liste-options li[role="option"] { padding: 5px 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: normal; }
+.choix-liste-options li.actif { background: #e0f2fe; }
+.choix-liste-options li.nouveau { color: #0e7490; font-weight: 600; border-top: 1px solid #e2e8f0; }
+.choix-liste-options li.tete { font-weight: 600; }
+.choix-liste-groupe { padding: 6px 10px 2px; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); }
+.choix-liste-options .btn.petit { padding: 0 6px; }
