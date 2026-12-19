@@ -17,6 +17,8 @@ const Secours = ({ id, onRetour, montrer }) => {
     const maintenant = useMaintenant(15000);
     const [liaison, setLiaison] = useLiaison();
     const [fenetreLiaison, setFenetreLiaison] = useState(false);
+    // Derniers appels des équipes depuis un point phone, notés au PC (liaison de ce secours)
+    const contactsPC = (liaison && liaison.secoursId === id && liaison.contactsPC) || {};
     // Lignes parties au PC (ou en attente) : le serveur a changé leur état, on relit le secours
     const repere = liaison && liaison.secoursId === id ? `${liaison.enAttente}/${liaison.recues}/${liaison.statut}` : '';
     useEffect(() => { if (repere) api.secours(id).then(setEtat).catch(() => {}); }, [repere, id]);
@@ -70,9 +72,9 @@ const Secours = ({ id, onRetour, montrer }) => {
                 </div>
             </div>
             <div className="imprime-seulement entete-impression">SSF Plongée — {ONGLETS.find(o => o[0] === onglet)[1].replace(/^\S+ /, '')} — imprimé le {dateCourte(new Date().toISOString())} à {heureCourte(new Date().toISOString())}</div>
-            {(etat.equipes || []).filter(q => q.entree && !q.sortie && q.heureSortieEstimee && Math.max(maintenant, Date.now()) > new Date(q.heureSortieEstimee)).map(q => (
+            {(etat.equipes || []).map(q => [q, alerteEquipe(q, maintenant, contactsPC)]).filter(([, a]) => a).map(([q, a]) => (
                 <div key={q.id} className="bandeau-retard non-imprime" role="alert">
-                    ⚠ Équipe PL {q.numero} en retard de {duree(Math.max(maintenant, Date.now()) - new Date(q.heureSortieEstimee))} (fin de plongée estimée {heureCourte(q.heureSortieEstimee)})
+                    ⚠ Équipe PL {q.numero} {a.texte}
                     {onglet !== 'equipes' && <button type="button" className="btn petit" onClick={() => setOnglet('equipes')}>Voir les équipes</button>}
                 </div>
             ))}
@@ -83,7 +85,7 @@ const Secours = ({ id, onRetour, montrer }) => {
                 sauveteursPC={liaison && liaison.actif && liaison.secoursId === id && liaison.statut === 'connectee' ? liaison.sauveteursPC : null}
                 onActualiserPC={() => api.actualiserLiaison().then(setLiaison).then(() => setTimeout(() => api.liaison().then(setLiaison), 800)).catch(e => montrer(e.message, 'erreur'))} />}
             {onglet === 'gaz' && <Gaz etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
-            {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} equipesPC={liaison && liaison.actif && liaison.secoursId === id ? liaison.equipesPC : []} />}
+            {onglet === 'equipes' && <Equipes etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} equipesPC={liaison && liaison.actif && liaison.secoursId === id ? liaison.equipesPC : []} contactsPC={contactsPC} />}
             {fenetreLiaison && <FenetreLiaison liaison={liaison} secoursId={id} nomSecours={s.nom} montrer={montrer} onChange={setLiaison} onFermer={() => setFenetreLiaison(false)} />}
             {onglet === 'charges' && <Charges etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}
             {onglet === 'materiel' && <Materiel etat={etat} agir={agir} montrer={montrer} verrouille={verrouille} />}

@@ -91,6 +91,9 @@ const requete = (base, methode, chemin, corps) => new Promise((ok, ko) => {
             .forEach(([id, name, role]) => moteur.appliquer({ type: 'SAUVETEURS/LISTE_AJOUTER', sauveteur: { id, name, role, SSF: '25' } }));
         moteur.appliquer({ type: 'SAUVETEURS/ARRIVEE', ids: ['S1', 'S2', 'S3'], activites: {}, ...ligne() });
         moteur.appliquer({ type: 'SAUVETEURS/DEPART', ids: ['S3'], ...ligne() });
+        // Appel de l'équipe 2 depuis un point phone, déjà noté au PC avant la connexion
+        const appel = (n, point, iso) => ({ id: `appel-${n}-${iso}`, numero: '#AUTO', isoTimestamp: iso, equipe: `Équipe ${n}`, pointPhone: point, evenement: 'Appel', categorie: 'communication' });
+        moteur.appliquer({ type: 'MC/AJOUTER', evenement: appel(2, 'B - Puits P40', '2026-12-18T10:00:00.000Z') });
 
         // ===== SSF Plongée : secours, lignes
         plongee = await demarrerServeur({ racine: dossierPL, delaiReconnexionMs: 300 });
@@ -169,7 +172,13 @@ const requete = (base, methode, chemin, corps) => new Promise((ok, ko) => {
         principal.send(JSON.stringify({ type: 'action', ref: 'a3', action: { type: 'SAUVETEURS/LISTE_MODIFIER', id: 'S4', name: 'ABSENT Paul', role: 'Logistique', SSF: '39' } }));
         await jusqua(async () => (await liaison()).sauveteursPC.length === 3 && (await liaison()).sauveteursPC.some(s => s.id === 'S4' && !s.plongeur), 'arrivées et départs suivis');
         assert.deepStrictEqual(await surSite(), [['S4', 'ABSENT', 'Paul', false, '39'], ['S3', 'LE GALL', 'Anne-Marie', true, '25'], ['S1', 'VICTOR', 'Christophe', true, '25']]);
-        ok('sauveteurs sur site au PC (départs exclus), spécialité « Plongeur », suivis en direct (arrivée, départ, modification)');
+        // 9. Appels des équipes depuis un point phone (dernier contact noté au PC)
+        assert.deepStrictEqual((await liaison()).contactsPC, { 2: { heure: '2026-12-18T10:00:00.000Z', point: 'B - Puits P40' } });
+        principal.send(JSON.stringify({ type: 'action', ref: 'p1', action: { type: 'MC/AJOUTER', evenement: appel(2, 'C - Après S1', '2026-12-18T11:30:00.000Z') } }));
+        principal.send(JSON.stringify({ type: 'action', ref: 'p2', action: { type: 'MC/AJOUTER', evenement: { ...appel(2, 'A - Entrée', '2026-12-18T09:00:00.000Z'), id: 'ancien' } } }));
+        await jusqua(async () => ((await liaison()).contactsPC[2] || {}).point === 'C - Après S1', 'appel suivi en direct');
+        assert.strictEqual((await liaison()).contactsPC[2].heure, '2026-12-18T11:30:00.000Z', 'un appel plus ancien ne remplace pas le dernier');
+        ok('sauveteurs sur site au PC (départs exclus), spécialité « Plongeur », suivis en direct (arrivée, départ, modification) ; dernier appel de chaque équipe depuis un point phone');
 
         // 7. PC hors de portée puis de retour
         const port = pc.port;

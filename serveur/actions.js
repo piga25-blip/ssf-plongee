@@ -17,6 +17,10 @@
 //   equipes       [{ id, numero (= n° de l'équipe dans l'application SSF, affiché « PL n »), objectif, tableDeco, heureSortieEstimee, entree, sortie, informations, conclusion, creeLe,
 //                    membres: [{ participantId, role: 'chef'|'equipier', lignes: [{ blocId, kit, pression, melange, equipement, autonomie, tempsEstime, controle, remarque }] }] }]
 //                 (fiche SSF 087) ; préparée → entrée → sortie ; à la sortie, l'intervalle de surface des plongeurs démarre
+//                 etapes : [{ type: 'emersion', heure, lieu, contactAvant, avant: { participantId: derniereSortie } }
+//                          | { type: 'replongee', heure, lieu, heureSortieEstimee, avant: ancienne fin estimée }]
+//                 passage d'un siphon : émersion (l'équipe poursuit dans l'exondé, intervalle de surface démarré,
+//                 premier contact attendu avant contactAvant), puis replongée (nouvelle fin estimée), autant de fois que de siphons
 //   fabrications  [{ id, blocId, utilisateur, initial, cible, pressionsRetenues, etapes, fabriqueLe,
 //                    homogeneisation, dureeHomogeneisation, analyse1, analyse2, responsable, gestionnaire, verificateur, trsp, statut, creeLe }]  (fiche SSF 090)
 //                 noms : air → « fait par » + responsable gonflage ; mélange → gestionnaire, vérificateur, TRSP
@@ -258,6 +262,9 @@ const trouverEquipe = (etat, id) => {
     return q;
 };
 const remplacerEquipe = (etat, q) => ({ ...etat, equipes: etat.equipes.map(x => (x.id === q.id ? q : x)) });
+// Équipe sortie de l'eau au-delà d'un siphon (dernière étape = émersion), mission en cours dans l'exondé
+const dansLExonde = (q) => !!(q && q.entree && !q.sortie && (q.etapes || []).length && q.etapes[q.etapes.length - 1].type === 'emersion');
+const derniereHeureEquipe = (q) => [q.entree, ...(q.etapes || []).map(e => e.heure)].filter(Boolean).sort().pop();
 const LIGNE_VIDE = { blocId: null, kit: '', pression: '', melange: '', equipement: '', autonomie: '', tempsEstime: '', controle: false, remarque: '' };
 const minutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && isFinite(n) && n >= 0 ? n : null; };
 
@@ -797,7 +804,7 @@ const appliquer = (etatRecu, action, maintenant) => {
                 const b = etat.blocs.find(x => x.id === l.blocId);
                 return { ...l, pression: b.pression != null ? String(b.pression) : l.pression, melange: nomMelange(b.o2, b.he) };
             }) }));
-            const entree = { ...q, membres, entree: heure, heureSortieEstimee: sortieEstimee };
+            const entree = { ...q, membres, entree: heure, heureSortieEstimee: sortieEstimee, etapes: [] };
             return ecrireMC(remplacerEquipe(etat, entree), heure, 'Équipes',
                 `Équipe PL ${q.numero} : début de plongée à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})${q.objectif ? ` : ${q.objectif}` : ''} — ${resumeEquipe(etat, q)}`);
         }
@@ -808,9 +815,10 @@ const appliquer = (etatRecu, action, maintenant) => {
             if (q.sortie) throw refus(`L'équipe PL ${q.numero} a déjà fini sa plongée.`);
             const heure = heureValide(action.heure, maintenant);
             if (heure < q.entree) throw refus('La fin de plongée est avant le début.');
+            if (heure < derniereHeureEquipe(q)) throw refus('La fin de plongée est avant la dernière étape de l\'équipe (émersion ou replongée).');
             let suivant = remplacerEquipe(etat, { ...q, sortie: heure, conclusion: 'conclusion' in action ? texteNet(action.conclusion) : q.conclusion });
-            // l'intervalle de surface de chaque plongeur démarre
-            q.membres.forEach(m => {
+            // l'intervalle de surface de chaque plongeur démarre (déjà démarré à l'émersion si l'équipe revient de l'exondé sans replonger)
+            if (!dansLExonde(q)) q.membres.forEach(m => {
                 const p = suivant.participants.find(x => x.id === m.participantId);
                 if (p) suivant = remplacerParticipant(suivant, { ...p, derniereSortie: heure });
             });
@@ -819,8 +827,53 @@ const appliquer = (etatRecu, action, maintenant) => {
                 `Équipe PL ${q.numero} : fin de plongée à ${heureLisible(heure)} — ${resumeEquipe(etat, q)}${conclusion ? ` : ${conclusion}` : ''}`);
         }
 
+        // Passage d'un siphon : l'équipe sort de l'eau au-delà et poursuit sa mission dans l'exondé
+        case 'equipe-emersion': {
+            const q = trouverEquipe(etat, action.id);
+            if (!q.entree || q.sortie) throw refus(`L'équipe PL ${q.numero} n'est pas en plongée.`);
+            if (dansLExonde(q)) throw refus(`L'équipe PL ${q.numero} est déjà sortie de l'eau (dans l'exondé).`);
+            const heure = heureValide(action.heure, maintenant);
+            if (heure < derniereHeureEquipe(q)) throw refus('L\'émersion est avant la dernière étape de l\'équipe.');
+            const lieu = texteNet(action.lieu);
+            const contactAvant = action.contactAvant ? heureValide(action.contactAvant) : null;
+            if (contactAvant && contactAvant <= heure) throw refus('L\'heure limite du premier contact doit être après l\'émersion.');
+            const avant = {};
+            let suivant = etat;
+            q.membres.forEach(m => {
+                const p = suivant.participants.find(x => x.id === m.participantId);
+                if (p) { avant[p.id] = p.derniereSortie || null; suivant = remplacerParticipant(suivant, { ...p, derniereSortie: heure }); }
+            });
+            suivant = remplacerEquipe(suivant, { ...q, etapes: [...(q.etapes || []), { type: 'emersion', heure, lieu, contactAvant, avant }] });
+            return ecrireMC(suivant, heure, 'Équipes',
+                `Équipe PL ${q.numero} : émersion${lieu ? ` après ${lieu}` : ''} à ${heureLisible(heure)}, poursuit dans l'exondé${contactAvant ? ` (premier contact attendu avant ${heureLisible(contactAvant)})` : ''} — ${resumeEquipe(etat, q)}`);
+        }
+
+        case 'equipe-replongee': {
+            const q = trouverEquipe(etat, action.id);
+            if (!dansLExonde(q)) throw refus(`L'équipe PL ${q.numero} n'est pas sortie de l'eau au-delà d'un siphon.`);
+            const heure = heureValide(action.heure, maintenant);
+            if (heure < derniereHeureEquipe(q)) throw refus('La replongée est avant l\'émersion.');
+            const sortieEstimee = action.heureSortieEstimee ? heureValide(action.heureSortieEstimee) : null;
+            if (!sortieEstimee) throw refus('Indiquez l\'heure de fin de plongée estimée.');
+            if (sortieEstimee <= heure) throw refus('La fin de plongée estimée doit être après la replongée.');
+            const lieu = texteNet(action.lieu);
+            const suivant = remplacerEquipe(etat, { ...q, heureSortieEstimee: sortieEstimee,
+                etapes: [...q.etapes, { type: 'replongee', heure, lieu, heureSortieEstimee: sortieEstimee, avant: q.heureSortieEstimee }] });
+            return ecrireMC(suivant, heure, 'Équipes',
+                `Équipe PL ${q.numero} : replongée${lieu ? ` (${lieu})` : ''} à ${heureLisible(heure)} (fin estimée ${heureLisible(sortieEstimee)})`);
+        }
+
         case 'equipe-annuler-etape': {
             const q = trouverEquipe(etat, action.id);
+            if (!q.sortie && (q.etapes || []).length) {
+                const e = q.etapes[q.etapes.length - 1];
+                let suivant = remplacerEquipe(etat, { ...q, etapes: q.etapes.slice(0, -1), ...(e.type === 'replongee' ? { heureSortieEstimee: e.avant } : {}) });
+                if (e.type === 'emersion') Object.keys(e.avant || {}).forEach(pid => {
+                    const p = suivant.participants.find(x => x.id === pid);
+                    if (p && p.derniereSortie === e.heure) suivant = remplacerParticipant(suivant, { ...p, derniereSortie: e.avant[pid] });
+                });
+                return ecrireMC(suivant, maintenant, 'Équipes', `Équipe PL ${q.numero} : ${e.type === 'emersion' ? 'émersion' : 'replongée'} de ${heureLisible(e.heure)} annulée (saisie par erreur)`);
+            }
             if (q.sortie) {
                 if (q.membres.some(m => { const o = equipeDuParticipant(etat, m.participantId); return o && o.id !== q.id; })) throw refus('Un plongeur de cette équipe est maintenant dans une autre équipe.');
                 if (q.membres.some(m => m.lignes.some(l => l.blocId && (chargeDuBloc(etat, l.blocId) || equipeDuBloc(etat, l.blocId))))) throw refus('Un bloc de cette équipe est maintenant ailleurs.');

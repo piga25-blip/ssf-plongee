@@ -143,6 +143,9 @@ legend small { font-weight: 400; color: var(--gris); }
 .carte-haut h3 { margin: 0; font-size: 1.1rem; color: var(--bleu); }
 .horaires { color: #334155; font-size: .9rem; }
 .reste { font-weight: 600; color: var(--eau); }
+.exonde { margin: 4px 0; color: #92400e; font-weight: 600; }
+.contact-pc { margin: 4px 0; font-size: .9rem; color: var(--gris, #475569); }
+.contact-pc.recent { color: var(--vert); font-weight: 600; }
 .bandeau-retard { display: flex; align-items: center; gap: 12px; background: var(--rouge); color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 8px; margin: 6px 0; }
 .carte-equipe .membres .badge { margin-left: 6px; }
 .alerte-retard { background: var(--rouge); color: #fff; font-weight: 700; padding: 3px 10px; border-radius: 6px; }

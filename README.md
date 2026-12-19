@@ -57,6 +57,14 @@ Aucun calcul de décompression.
 - Essais : `tests/verif-liaison.js` et `tests/verif-liaison-ecran.js` font tourner le vrai serveur de l'Application SSF (dossier voisin `..\SSF`, ou `SSF_APPLI`).
 - Essai à la main sur un seul ordinateur : `Essai liaison - Application SSF.cmd` lance l'Application SSF du dossier E:\Projets\SSF avec ses propres données (`essai-pc`), à côté de la version installée.
 
+## Passage d'un siphon (19/12/2026)
+
+- Équipe en plongée : « 🫧 Émersion au-delà d'un siphon » (heure, après quel siphon, heure limite du premier contact facultative). L'équipe passe « dans l'exondé » : l'alerte de retard de plongée s'arrête, l'intervalle de surface des plongeurs démarre.
+- Passé l'heure limite du premier contact sans appel de l'équipe noté au PC depuis un point phone : bandeau « sans nouvelles ».
+- Liaison : le dernier appel de chaque équipe depuis un point phone (lignes du PC avec équipe et point phone, n° d'équipe = n° PL) est affiché sur la carte de l'équipe (« 📞 Dernier contact noté au PC ») et éteint l'alerte « sans nouvelles ». Le passage au point phone reste noté par le PC seul.
+- « 🤿 Replongée » (nouvelle fin estimée, alerte de retard de nouveau active), autant de fois que de siphons ; « ↶ » annule la dernière étape (intervalle de surface ou fin estimée remis comme avant).
+- Chaque étape écrit sa ligne Équipes, envoyée au PC.
+
 ## Matériel commun et caissons (lot 6)
 
 - Onglet « 🧰 Matériel » (fiche SSF 088) : ✔, matériel, quantité, au PC (o/n), sur site (o/n), commentaire, modifiables sur place. La **liste type** (la malle plongée) est gardée sur le poste (`materiel-type.json`) : « 📤 Enregistrer comme liste type », puis « 📥 Reprendre la liste type » dans un autre secours (sans doublon).

@@ -3,7 +3,25 @@ const LIGNE_EQUIPE = () => ({ blocId: null, kit: '', pression: '', melange: '', 
 const equipeActiveDuBloc = (etat, blocId, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.lignes.some(l => l.blocId === blocId)));
 const equipeActiveDuPlongeur = (etat, pid, sauf) => (etat.equipes || []).find(q => !q.sortie && q.id !== sauf && q.membres.some(m => m.participantId === pid));
 const nombreMinutes = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && isFinite(n) ? n : null; };
-const etatEquipe = (q) => (q.sortie ? ['Plongée finie', 'ok'] : q.entree ? ['En plongée', 'eau'] : ['Préparée', '']);
+// Équipe sortie de l'eau au-delà d'un siphon (dernière étape = émersion)
+const derniereEtape = (q) => ((q.etapes || []).length ? q.etapes[q.etapes.length - 1] : null);
+const dansLExonde = (q) => !!(q && q.entree && !q.sortie && derniereEtape(q) && derniereEtape(q).type === 'emersion');
+const etatEquipe = (q) => (q.sortie ? ['Plongée finie', 'ok'] : dansLExonde(q) ? ['Dans l\'exondé', 'attente'] : q.entree ? ['En plongée', 'eau'] : ['Préparée', '']);
+// Contact noté au PC (appel depuis un point phone) depuis l'émersion
+const contactDepuis = (contact, iso) => !!(contact && iso && contact.heure >= iso);
+// Alerte d'une équipe : retard de plongée (dans l'eau), ou sans nouvelles (dans l'exondé, heure limite du premier contact
+// dépassée sans appel noté au PC depuis l'émersion). contacts : n° → { heure, point } (liaison avec le PC)
+const alerteEquipe = (q, maintenant, contacts = {}) => {
+    if (!q.entree || q.sortie) return null;
+    const t = Math.max(Number(maintenant), Date.now());
+    if (dansLExonde(q)) {
+        const e = derniereEtape(q);
+        if (!e.contactAvant || t <= new Date(e.contactAvant) || contactDepuis(contacts[q.numero], e.heure)) return null;
+        return { type: 'nouvelles', depuis: t - new Date(e.contactAvant), texte: `sans nouvelles depuis l'émersion de ${heureCourte(e.heure)}${e.lieu ? ` (${e.lieu})` : ''}, premier contact attendu avant ${heureCourte(e.contactAvant)}` };
+    }
+    if (!q.heureSortieEstimee || t <= new Date(q.heureSortieEstimee)) return null;
+    return { type: 'retard', depuis: t - new Date(q.heureSortieEstimee), texte: `en retard de ${duree(t - new Date(q.heureSortieEstimee))} (fin de plongée estimée ${heureCourte(q.heureSortieEstimee)})` };
+};
 
 // ---------------------------------------------------------------- fiche SSF 087 (édition)
 const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipesPC = [] }) => {
@@ -144,16 +162,19 @@ const FicheEquipe = ({ etat, equipe, agir, montrer, onFermer, verrouille, equipe
 };
 
 // ---------------------------------------------------------------- onglet
-const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
+const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [], contactsPC = {} }) => {
     const maintenant = useMaintenant(15000);
     const [fiche, setFiche] = useState(null);     // { id } ou { nouvelle: true }
     const [entree, setEntree] = useState(null);   // { id, heure, sortieEstimee }
     const [sortie, setSortie] = useState(null);   // { id, heure, conclusion }
+    const [emersion, setEmersion] = useState(null);   // { id, heure, lieu, contactAvant }
+    const [replongee, setReplongee] = useState(null); // { id, heure, lieu, sortieEstimee }
     const equipes = etat.equipes || [];
     const participant = (id) => etat.participants.find(p => p.id === id);
     const ordre = (q) => (q.sortie ? 2 : q.entree ? 0 : 1);
     const triees = equipes.slice().sort((a, b) => ordre(a) - ordre(b) || b.numero - a.numero);
-    const dansLEau = equipes.filter(q => q.entree && !q.sortie);
+    const dansLEau = equipes.filter(q => q.entree && !q.sortie && !dansLExonde(q));
+    const exonde = equipes.filter(dansLExonde);
 
     const ouvrirEntree = (q) => {
         const temps = Math.max(0, ...q.membres.flatMap(m => m.lignes.map(l => nombreMinutes(l.tempsEstime) || 0)));
@@ -164,8 +185,13 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
         .then(() => setEntree(null)).catch(e => montrer(e.message, 'erreur'));
     const sortir = () => agir({ type: 'equipe-sortie', id: sortie.id, heure: depuisChampHeure(sortie.heure), conclusion: sortie.conclusion })
         .then(() => { montrer('Fin de plongée : intervalle de surface démarré'); setSortie(null); }).catch(e => montrer(e.message, 'erreur'));
+    const emerger = () => agir({ type: 'equipe-emersion', id: emersion.id, heure: depuisChampHeure(emersion.heure), lieu: emersion.lieu, contactAvant: emersion.contactAvant ? depuisChampHeure(emersion.contactAvant) : null })
+        .then(() => { montrer('Émersion notée : l\'équipe poursuit dans l\'exondé'); setEmersion(null); }).catch(e => montrer(e.message, 'erreur'));
+    const replonger = () => agir({ type: 'equipe-replongee', id: replongee.id, heure: depuisChampHeure(replongee.heure), lieu: replongee.lieu, heureSortieEstimee: depuisChampHeure(replongee.sortieEstimee) })
+        .then(() => { montrer('Replongée notée'); setReplongee(null); }).catch(e => montrer(e.message, 'erreur'));
     const annulerEtape = async (q) => {
-        const quoi = q.sortie ? `la fin de plongée de ${heureCourte(q.sortie)}` : `le début de plongée de ${heureCourte(q.entree)}`;
+        const e = derniereEtape(q);
+        const quoi = q.sortie ? `la fin de plongée de ${heureCourte(q.sortie)}` : e ? `${e.type === 'emersion' ? 'l\'émersion' : 'la replongée'} de ${heureCourte(e.heure)}` : `le début de plongée de ${heureCourte(q.entree)}`;
         if (!(await confirmer(`Annuler ${quoi} de l'équipe PL ${q.numero} ?\nSeulement si elle a été saisie par erreur ; l'annulation est notée dans la main courante.`, { bouton: 'Annuler l\'étape', danger: true }))) return;
         agir({ type: 'equipe-annuler-etape', id: q.id }).catch(e => montrer(e.message, 'erreur'));
     };
@@ -194,7 +220,7 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
     return (
         <div>
             <div className="barre-outils">
-                <div><strong>{dansLEau.length}</strong> équipe{dansLEau.length > 1 ? 's' : ''} en plongée · <strong>{equipes.filter(q => !q.entree).length}</strong> préparée{equipes.filter(q => !q.entree).length > 1 ? 's' : ''} · <strong>{equipes.filter(q => q.sortie).length}</strong> plongée{equipes.filter(q => q.sortie).length > 1 ? 's' : ''} finie{equipes.filter(q => q.sortie).length > 1 ? 's' : ''}</div>
+                <div><strong>{dansLEau.length}</strong> équipe{dansLEau.length > 1 ? 's' : ''} en plongée · {exonde.length > 0 && <><strong>{exonde.length}</strong> dans l'exondé · </>}<strong>{equipes.filter(q => !q.entree).length}</strong> préparée{equipes.filter(q => !q.entree).length > 1 ? 's' : ''} · <strong>{equipes.filter(q => q.sortie).length}</strong> plongée{equipes.filter(q => q.sortie).length > 1 ? 's' : ''} finie{equipes.filter(q => q.sortie).length > 1 ? 's' : ''}</div>
                 <span className="espace" />
                 {!verrouille && <button type="button" className="btn principal" onClick={() => setFiche({ nouvelle: true })}>+ Nouvelle équipe plongée</button>}
             </div>
@@ -202,18 +228,27 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
                 <div className="cartes-equipes">
                     {triees.map(q => {
                         const [libelle, type] = etatEquipe(q);
-                        const retard = q.entree && !q.sortie && q.heureSortieEstimee && Math.max(maintenant, Date.now()) > new Date(q.heureSortieEstimee);
-                        const reste = q.entree && !q.sortie && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
+                        const alerte = alerteEquipe(q, maintenant, contactsPC);
+                        const exondee = dansLExonde(q);
+                        const retard = !!alerte;
+                        const reste = q.entree && !q.sortie && !exondee && q.heureSortieEstimee ? new Date(q.heureSortieEstimee) - maintenant : null;
+                        const contact = contactsPC[q.numero];
                         return (
                             <div key={q.id} className={'carte-equipe' + (retard ? ' retard' : '') + (q.sortie ? ' sortie' : '')}>
                                 <div className="carte-haut">
                                     <h3>Équipe PL {q.numero}</h3><span className="discret-texte">Équipe {q.numero} au PC</span>
                                     <Badge type={type}>{libelle}</Badge>
-                                    {retard && <span className="alerte-retard" role="alert">⚠ En retard de {duree(-reste)}</span>}
+                                    {alerte && <span className="alerte-retard" role="alert">⚠ {alerte.type === 'retard' ? `En retard de ${duree(alerte.depuis)}` : 'Sans nouvelles'}</span>}
                                     <span className="espace" />
-                                    {q.entree && <span className="horaires">début {heureCourte(q.entree)} · fin estimée {heureCourte(q.heureSortieEstimee)}{q.sortie ? ` · fin ${heureCourte(q.sortie)}` : ''}</span>}
+                                    {q.entree && <span className="horaires">début {heureCourte(q.entree)}{(q.etapes || []).map((e, i) => ` · ${e.type === 'emersion' ? 'émersion' : 'replongée'} ${heureCourte(e.heure)}`).join('')}{!exondee && !q.sortie ? ` · fin estimée ${heureCourte(q.heureSortieEstimee)}` : ''}{q.sortie ? ` · fin ${heureCourte(q.sortie)}` : ''}</span>}
                                     {reste != null && !retard && <span className="reste">reste {duree(reste)}</span>}
                                 </div>
+                                {exondee && (() => { const e = derniereEtape(q); return (
+                                    <p className="exonde">⛰ Sortie de l'eau {e.lieu ? `après ${e.lieu} ` : ''}à {heureCourte(e.heure)} : l'équipe poursuit dans l'exondé{e.contactAvant ? ` · premier contact attendu avant ${heureCourte(e.contactAvant)}` : ''}</p>
+                                ); })()}
+                                {q.entree && contact && (!q.sortie || contact.heure >= q.entree) && contact.heure >= q.entree && (
+                                    <p className={'contact-pc' + (exondee && contactDepuis(contact, derniereEtape(q).heure) ? ' recent' : '')}>📞 Dernier contact noté au PC : {contact.point} à {heureCourte(contact.heure)}</p>
+                                )}
                                 {q.objectif && <p className="objectif">🎯 {q.objectif}</p>}
                                 <ul className="membres">
                                     {q.membres.map(m => {
@@ -233,7 +268,9 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
                                 <div className="boutons non-imprime">
                                     <button type="button" className="btn petit" onClick={() => setFiche({ id: q.id })}>Fiche 087</button>
                                     {!verrouille && !q.entree && <button type="button" className="btn petit principal" onClick={() => ouvrirEntree(q)}>Début de plongée</button>}
-                                    {!verrouille && q.entree && !q.sortie && <button type="button" className="btn petit principal" onClick={() => setSortie({ id: q.id, heure: versChampHeure(), conclusion: q.conclusion || '' })}>Fin de plongée</button>}
+                                    {!verrouille && q.entree && !q.sortie && !exondee && <button type="button" className="btn petit" onClick={() => setEmersion({ id: q.id, heure: versChampHeure(), lieu: '', contactAvant: '' })}>🫧 Émersion au-delà d'un siphon</button>}
+                                    {!verrouille && exondee && <button type="button" className="btn petit principal" onClick={() => setReplongee({ id: q.id, heure: versChampHeure(), lieu: '', sortieEstimee: '' })}>🤿 Replongée</button>}
+                                    {!verrouille && q.entree && !q.sortie && <button type="button" className={'btn petit' + (exondee ? '' : ' principal')} onClick={() => setSortie({ id: q.id, heure: versChampHeure(), conclusion: q.conclusion || '' })}>Fin de plongée</button>}
                                     {!verrouille && q.entree && <button type="button" className="btn discret petit" title="Annuler la dernière étape (saisie par erreur)" onClick={() => annulerEtape(q)}>↶</button>}
                                     {!verrouille && !q.entree && <button type="button" className="btn discret petit" aria-label={`Supprimer l'équipe PL ${q.numero}`} onClick={() => supprimer(q)}>✕</button>}
                                 </div>
@@ -256,6 +293,30 @@ const Equipes = ({ etat, agir, montrer, verrouille, equipesPC = [] }) => {
                         <div className="avertissements" role="note"><strong>À vérifier :</strong><ul>{avertissements(qEntree).map((a, i) => <li key={i}>{a}</li>)}</ul></div>
                     )}
                     <p className="aide">Passé la fin de plongée estimée, l'équipe est signalée « en retard ». Seule la plongée est notée ici : l'entrée en cavité et les points phone restent notés par le PC.</p>
+                </Fenetre>
+            )}
+            {emersion && (
+                <Fenetre titre={`Équipe PL ${equipes.find(q => q.id === emersion.id).numero} : émersion au-delà d'un siphon`} onFermer={() => setEmersion(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setEmersion(null)}>Annuler</button>
+                        <button type="button" className="btn principal" onClick={emerger}>Enregistrer l'émersion</button></>}>
+                    <div className="ligne-champs">
+                        <Champ label="Heure d'émersion (sortie de l'eau)"><input type="datetime-local" value={emersion.heure} onChange={e => setEmersion({ ...emersion, heure: e.target.value })} /></Champ>
+                        <Champ label="Après (siphon, lieu)"><input value={emersion.lieu} onChange={e => setEmersion({ ...emersion, lieu: e.target.value })} placeholder="ex. : S1" /></Champ>
+                    </div>
+                    <Champ label="Premier contact attendu avant (facultatif)"><input type="datetime-local" value={emersion.contactAvant} onChange={e => setEmersion({ ...emersion, contactAvant: e.target.value })} /></Champ>
+                    <p className="aide">L'équipe sort de l'eau et poursuit sa mission dans l'exondé : l'alerte de retard de plongée s'arrête et l'intervalle de surface des plongeurs démarre. Laissez le temps d'installer la communication : passé l'heure du premier contact sans appel noté au PC depuis un point phone, l'équipe est signalée « sans nouvelles ». Le passage au point phone reste noté par le PC.</p>
+                </Fenetre>
+            )}
+            {replongee && (
+                <Fenetre titre={`Équipe PL ${equipes.find(q => q.id === replongee.id).numero} : replongée`} onFermer={() => setReplongee(null)}
+                    pied={<><span className="espace" /><button type="button" className="btn" onClick={() => setReplongee(null)}>Annuler</button>
+                        <button type="button" className="btn principal" onClick={replonger}>Enregistrer la replongée</button></>}>
+                    <div className="ligne-champs">
+                        <Champ label="Heure de replongée"><input type="datetime-local" value={replongee.heure} onChange={e => setReplongee({ ...replongee, heure: e.target.value })} /></Champ>
+                        <Champ label="Fin de plongée estimée"><input type="datetime-local" value={replongee.sortieEstimee} onChange={e => setReplongee({ ...replongee, sortieEstimee: e.target.value })} /></Champ>
+                    </div>
+                    <Champ label="Siphon (facultatif)"><input value={replongee.lieu} onChange={e => setReplongee({ ...replongee, lieu: e.target.value })} placeholder="ex. : retour par le S1, ou S2" /></Champ>
+                    <p className="aide">Pour le retour ou pour le siphon suivant. L'alerte de retard reprend avec cette nouvelle fin estimée.</p>
                 </Fenetre>
             )}
             {sortie && (

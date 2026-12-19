@@ -79,4 +79,35 @@ ok('annulation de la sortie puis de l\'entrée ; suppression d\'une équipe pré
     assert.strictEqual(equipeDuBloc(e, 'B1'), undefined);
 });
 
+ok('passage d\'un siphon : émersion (exondé), replongée, annulation, fin de plongée', () => {
+    e = appliquer(e, { type: 'equipe-ajouter', champs: { numero: '3', objectif: 'Au-delà du S1', membres: membres(true) } }, T('12:00'));
+    const id = e.equipes[0].id;
+    refuse(() => appliquer(e, { type: 'equipe-emersion', id, heure: T('12:20') }, T('12:20')), 'pas en plongée');
+    e = appliquer(e, { type: 'equipe-entree', id, heure: T('12:05'), heureSortieEstimee: T('12:30') }, T('12:05'));
+    const avant = e.participants.slice(0, 2).map(p => p.derniereSortie);
+    refuse(() => appliquer(e, { type: 'equipe-emersion', id, heure: T('12:00') }, T('12:20')), 'avant la dernière étape');
+    refuse(() => appliquer(e, { type: 'equipe-emersion', id, heure: T('12:20'), contactAvant: T('12:10') }, T('12:20')), 'premier contact');
+    e = appliquer(e, { type: 'equipe-emersion', id, heure: T('12:20'), lieu: 'S1', contactAvant: T('13:30') }, T('12:21'));
+    assert.deepStrictEqual(e.participants.slice(0, 2).map(p => p.derniereSortie), [T('12:20'), T('12:20')], 'intervalle de surface démarré à l\'émersion');
+    assert.ok(/^Équipe PL 3 : émersion après S1 à \d\d:\d\d, poursuit dans l'exondé \(premier contact attendu avant \d\d:\d\d\)/.test(e.mainCourante.lignes.at(-1).texte), e.mainCourante.lignes.at(-1).texte);
+    assert.strictEqual(e.mainCourante.lignes.at(-1).envoi, 'a-envoyer');
+    assert.ok(equipeDuParticipant(e, 'P1'), 'toujours en mission');
+    refuse(() => appliquer(e, { type: 'equipe-emersion', id, heure: T('12:40') }, T('12:40')), 'déjà sortie de l\'eau');
+    refuse(() => appliquer(e, { type: 'equipe-replongee', id, heure: T('15:00') }, T('15:00')), 'fin de plongée estimée');
+    // annuler l'émersion : intervalle de surface remis comme avant
+    e = appliquer(e, { type: 'equipe-annuler-etape', id }, T('12:22'));
+    assert.deepStrictEqual(e.participants.slice(0, 2).map(p => p.derniereSortie), avant);
+    e = appliquer(e, { type: 'equipe-emersion', id, heure: T('12:20'), lieu: 'S1' }, T('12:23'));
+    e = appliquer(e, { type: 'equipe-replongee', id, heure: T('15:00'), lieu: 'retour par le S1', heureSortieEstimee: T('15:40') }, T('15:00'));
+    assert.strictEqual(e.equipes[0].heureSortieEstimee, T('15:40'));
+    assert.ok(e.mainCourante.lignes.at(-1).texte.startsWith('Équipe PL 3 : replongée (retour par le S1) à '));
+    e = appliquer(e, { type: 'equipe-annuler-etape', id }, T('15:01'));
+    assert.strictEqual(e.equipes[0].heureSortieEstimee, T('12:30'), 'fin estimée d\'avant la replongée');
+    e = appliquer(e, { type: 'equipe-replongee', id, heure: T('15:00'), heureSortieEstimee: T('15:40') }, T('15:02'));
+    refuse(() => appliquer(e, { type: 'equipe-sortie', id, heure: T('14:00') }, T('15:35')), 'dernière étape');
+    e = appliquer(e, { type: 'equipe-sortie', id, heure: T('15:35') }, T('15:35'));
+    assert.deepStrictEqual(e.participants.slice(0, 2).map(p => p.derniereSortie), [T('15:35'), T('15:35')]);
+    assert.deepStrictEqual(e.equipes[0].etapes.map(x => x.type), ['emersion', 'replongee']);
+});
+
 console.log(`✅ verif-equipes : ${n} vérifications`);

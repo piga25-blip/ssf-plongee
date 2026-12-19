@@ -77,6 +77,8 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
     let equipesPC = [];          // [{ id, numero, nom, mission, active }]
     let annuairePC = new Map();  // id → { name, role, SSF } (liste des sauveteurs du PC)
     let surSite = new Set();     // ids des sauveteurs arrivés et pas repartis
+    let contactsPC = {};         // n° d'équipe → { heure, point } : dernier appel de l'équipe depuis un point phone, noté au PC
+                                 // (gardé après une coupure : c'est le dernier contact connu)
     let enCours = null;          // { ref, numero, texte, minuterie }
     let refusLignes = {};        // numéro PLG → raison du refus par le PC
     let minuterieReconnexion = null;
@@ -87,6 +89,8 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
         equipesPC = ((donnees && donnees.teams) || []).map(t => ({ id: t.id, numero: numeroEquipe(t), nom: t.name, mission: t.mission || '', active: t.status !== 'dissolved' }))
             .filter(t => t.numero !== null).sort((a, b) => a.numero - b.numero);
         annuairePC = new Map(((donnees && donnees.masterSauveteursList) || []).map(s => [s.id, s]));
+        contactsPC = {};
+        ((donnees && donnees.events) || []).forEach(noterAppel);
         // Sur site : arrivé (activeSauveteurIds) et dernier créneau renseigné du planning autre que « quitter le secours »
         const planning = (donnees && donnees.planning) || {};
         const parti = (id) => { const l = (planning[id] || []).filter(v => v && v !== 'nondef' && v !== 'effacer'); return l[l.length - 1] === 'quitter_secours'; };
@@ -95,6 +99,14 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
         secoursPC = m ? [m.nomCavite, m.commune].filter(Boolean).join(' — ') || null : null;
     };
     // Mise à jour de la liste des équipes avec les actions reçues du PC
+    // Appel d'une équipe depuis un point phone : ligne de la main courante du PC avec équipe et point phone
+    const noterAppel = (e) => {
+        if (!e || !e.equipe || !e.pointPhone || !e.isoTimestamp) return;
+        const numero = numeroEquipe({ name: e.equipe });
+        if (numero === null) return;
+        const avant = contactsPC[numero];
+        if (!avant || avant.heure <= e.isoTimestamp) contactsPC = { ...contactsPC, [numero]: { heure: e.isoTimestamp, point: String(e.pointPhone) } };
+    };
     const suivreSauveteurs = (a) => {
         const t = a && a.type;
         if (t === 'SAUVETEURS/ARRIVEE') (a.ids || []).forEach(id => surSite.add(id));
@@ -111,6 +123,9 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
 
     const suivreEquipes = (a) => {
         suivreSauveteurs(a);
+        // Lignes du PC (une ligne de progression peut aussi passer par l'affectation au planning ou une insertion)
+        if (a && ['MC/AJOUTER', 'MC/INSERER', 'MC/RECOPIER', 'PLANNING/AFFECTER_DEPUIS_MC'].includes(a.type)) noterAppel(a.evenement);
+        if (a && a.type === 'MC/AJOUTER_PLUSIEURS') (a.evenements || []).forEach(noterAppel);
         if (!a || !String(a.type).startsWith('EQUIPES/')) return;
         const ajouter = (t) => { if (t && !equipesPC.some(x => x.id === t.id)) equipesPC = [...equipesPC, { id: t.id, numero: numeroEquipe(t), nom: t.name, mission: t.mission || '', active: true }].filter(x => x.numero !== null).sort((x, y) => x.numero - y.numero); };
         if (a.type === 'EQUIPES/CREER') ajouter(a.equipe);
@@ -206,6 +221,7 @@ const creerLiaison = ({ racine, lireSecours, appliquerAction, WebSocket = requir
             statut, erreur, role, secoursPC,
             equipesPC: statut === 'connectee' ? equipesPC : [],
             sauveteursPC: statut === 'connectee' ? sauveteursSurSite() : [],
+            contactsPC,
             enAttente: lignesAEnvoyer().length, recues,
             refus: Object.entries(refusLignes).map(([numero, raison]) => ({ numero, raison })),
         }),
