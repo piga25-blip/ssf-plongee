@@ -70,10 +70,16 @@ jobs:
             echo "== $*"
             "$@" > programme.log 2>&1 &
             pid=$!
-            sleep 20
-            cat programme.log
+            pret=non
+            for s in $(seq 1 90); do # premier démarrage lent sous Rosetta
+              kill -0 "$pid" 2>/dev/null || break
+              if lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN; then pret=oui; echo "prêt en $s s"; break; fi
+              sleep 1
+            done
+            sleep 5
+            head -c 1500 programme.log
+            [ "$pret" = oui ] || { echo "::error::$* ne s'est pas ouvert"; exit 1; }
             kill -0 "$pid"
-            lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN
             kill "$pid"
             wait "$pid" || true
           }
