@@ -45,7 +45,8 @@ jobs:
           path: tests/sortie
 
       - name: Fabriquer la version Mac
-        run: npx electron-builder build --mac --publish never
+        # Nom sans accent sur Mac : avec « SSF Plongée.app », Electron plante au démarrage
+        run: npx electron-builder build --mac --publish never -c.productName="SSF Plongee"
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
@@ -64,15 +65,25 @@ jobs:
       - name: Installer puis ouvrir le programme fabriqué
         run: |
           SSF_PLONGEE_DMG="$(ls dist/SSF-Plongee-*-arm64.dmg)" "dist/Installer SSF Plongée.app/Contents/MacOS/installer"
-          codesign --verify --deep --strict "/Applications/SSF Plongée.app"
-          export SSF_PLONGEE_DONNEES="$RUNNER_TEMP/donnees"
-          "/Applications/SSF Plongée.app/Contents/MacOS/SSF Plongée" > programme.log 2>&1 &
-          pid=$!
-          sleep 20
-          cat programme.log
-          kill -0 "$pid"
-          lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN
-          kill "$pid"
+          codesign --verify --deep --strict "/Applications/SSF Plongee.app"
+          ouvrir() { # lancé comme chez l'utilisateur : doit rester ouvert et servir ses écrans
+            echo "== $*"
+            "$@" > programme.log 2>&1 &
+            pid=$!
+            sleep 20
+            cat programme.log
+            kill -0 "$pid"
+            lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN
+            kill "$pid"
+            wait "$pid" || true
+          }
+          ouvrir "/Applications/SSF Plongee.app/Contents/MacOS/SSF Plongee"
+          ls -d "$HOME/Library/Application Support/SSF Plongée"
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            ouvrir "dist/mac/SSF Plongee.app/Contents/MacOS/SSF Plongee"
+          else
+            echo "::warning::Rosetta absent : la version Intel n'a pas été ouverte"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

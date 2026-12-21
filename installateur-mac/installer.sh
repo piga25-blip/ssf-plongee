@@ -6,8 +6,9 @@ set -euo pipefail
 
 NOM="SSF Plongée"
 API="https://api.github.com/repos/piga25-blip/ssf-plongee/releases/latest"
-CIBLE="/Applications/${NOM}.app"
-NOUVEAU="/Applications/.${NOM}.nouveau.app"
+# Sans accent : Electron plante au démarrage si le nom du fichier en contient un
+CIBLE="/Applications/SSF Plongee.app"
+NOUVEAU="/Applications/.SSF Plongee.nouveau.app"
 TRAVAIL="$(mktemp -d /tmp/ssf_plongee.XXXXXX)"
 MONTAGE="$TRAVAIL/disque"
 CHOISIR="$(cd "$(dirname "$0")" && pwd)/../Resources/choisir-fichier.js"

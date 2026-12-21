@@ -74,7 +74,7 @@ const contenu = [
     ...etapes([
         'Télécharger **SSF-Plongee-Installation-Mac.zip** depuis la même page, puis l\'ouvrir : **Installer SSF Plongée** apparaît à côté.',
         'Double-cliquer dessus. La première fois, macOS refuse, car le programme n\'est pas signé par Apple. **macOS 14 ou plus ancien** : clic droit, **Ouvrir**, puis encore **Ouvrir**. **macOS 15 ou plus récent** : cliquer sur **Terminé**, ouvrir **Réglages Système**, **Confidentialité et sécurité**, puis tout en bas **Ouvrir quand même**.',
-        'Cliquer sur **Installer**. La version adaptée à la puce du Mac est choisie et installée dans le dossier Applications.',
+        'Cliquer sur **Installer**. La version adaptée à la puce du Mac est choisie et installée dans le dossier Applications, sous le nom **SSF Plongee** (sans accent).',
         'Si macOS demande l\'accès au **réseau local**, accepter : la liaison avec le PC en a besoin.',
     ]),
     p('Garder **Installer SSF Plongée** : il sert aussi aux mises à jour.'),
