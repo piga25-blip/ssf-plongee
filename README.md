@@ -54,7 +54,7 @@ Aucun calcul de décompression.
 - `outils/signer-mac.js` pose une signature locale : sans elle, une puce Apple annonce un programme « endommagé ».
 - Fichier « SSF Plongee.app », sans accent (`-c.productName` dans `version-mac.yml`) : avec l'accent, Electron plante au démarrage sur Mac.
 - Mise à jour : un programme non signé par Apple ne peut pas se remplacer lui-même. Le bandeau annonce la nouvelle version (statut `manuelle`) ; l'utilisateur relance « Installer SSF Plongée ».
-- GitHub Actions passe les essais sur un vrai Mac (puce Apple), installe le programme et l'ouvre avant de joindre les fichiers. La version Intel est ouverte par Rosetta s'il est présent. Ne sont pas essayés là : un vrai Mac Intel, la liaison avec le PC et les fenêtres de macOS au premier lancement.
+- GitHub Actions passe les essais sur un vrai Mac (puce Apple), installe le programme et l'ouvre avant de joindre les fichiers. La version Intel est ouverte par Rosetta s'il est présent. Si aucun Mac à puce Apple n'est libre (« job was not acquired »), relancer à la main : `gh workflow run version-mac.yml -f machine=macos-15-intel -f tag=v<version>`. Ne sont pas essayés là : un vrai Mac Intel, la liaison avec le PC et les fenêtres de macOS au premier lancement.
 
 ## Liaison avec le PC (lot 5)
 

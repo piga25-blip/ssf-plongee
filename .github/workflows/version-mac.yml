@@ -10,6 +10,11 @@ on:
       tag:
         description: "Version à compléter (ex : v1.1.0). Vide : essai, rien n'est publié."
         required: false
+      machine:
+        description: "Mac utilisé (macos-15-intel si aucun Mac à puce Apple n'est libre)"
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: write
@@ -19,7 +24,7 @@ env:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.machine || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +69,8 @@ jobs:
 
       - name: Installer puis ouvrir le programme fabriqué
         run: |
-          SSF_PLONGEE_DMG="$(ls dist/SSF-Plongee-*-arm64.dmg)" "dist/Installer SSF Plongée.app/Contents/MacOS/installer"
+          puce=x64; [ "$(uname -m)" = arm64 ] && puce=arm64
+          SSF_PLONGEE_DMG="$(ls dist/SSF-Plongee-*-$puce.dmg)" "dist/Installer SSF Plongée.app/Contents/MacOS/installer"
           codesign --verify --deep --strict "/Applications/SSF Plongee.app"
           ouvrir() { # lancé comme chez l'utilisateur : doit rester ouvert et servir ses écrans
             echo "== $*"
@@ -85,10 +91,10 @@ jobs:
           }
           ouvrir "/Applications/SSF Plongee.app/Contents/MacOS/SSF Plongee"
           ls -d "$HOME/Library/Application Support/SSF Plongée"
-          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+          if [ "$(uname -m)" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
             ouvrir "dist/mac/SSF Plongee.app/Contents/MacOS/SSF Plongee"
           else
-            echo "::warning::Rosetta absent : la version Intel n'a pas été ouverte"
+            echo "::warning::Une seule des deux versions a été ouverte ($(uname -m))"
           fi
 
       - uses: actions/upload-artifact@v4
