@@ -5630,6 +5630,17 @@ const BandeauMiseAJour = () => {
   if (maj.statut === 'telechargement') return /*#__PURE__*/React.createElement("div", {
     className: "bandeau-maj non-imprime"
   }, "\u2B07 T\xE9l\xE9chargement de la version ", maj.version, " (", maj.pourcent, " %)\u2026");
+  // Mac : pas d'installation automatique, on passe par le programme d'installation
+  if (maj.statut === 'manuelle') return /*#__PURE__*/React.createElement("div", {
+    className: "bandeau-maj pret non-imprime"
+  }, "\u2B06 Version ", maj.version, " disponible : quittez le programme puis relancez \xAB Installer SSF Plong\xE9e \xBB. ", /*#__PURE__*/React.createElement("a", {
+    href: "https://github.com/piga25-blip/ssf-plongee/releases/latest",
+    target: "_blank",
+    rel: "noreferrer",
+    style: {
+      color: 'inherit'
+    }
+  }, "Page de t\xE9l\xE9chargement"));
   const installer = async () => {
     if (!(await confirmer(`Installer la version ${maj.version} maintenant ?\nLe programme se ferme puis redémarre (environ une minute). Vos données sont gardées.`, {
       bouton: 'Installer'

@@ -17,6 +17,11 @@ let serveur = null;
 // clique sur le bandeau (jamais de redémarrage imposé pendant une préparation de plongée).
 // État lu par les écrans : GET /api/mise-a-jour.
 const etatMaj = { statut: 'aucune', version: null, pourcent: 0 };
+// Sur Mac, un programme non signé par Apple ne peut pas se remplacer lui-même : la nouvelle version
+// est seulement annoncée (statut « manuelle »), et installée avec « Installer SSF Plongée ».
+const SUR_MAC = process.platform === 'darwin';
+autoUpdater.autoDownload = !SUR_MAC;
+autoUpdater.autoInstallOnAppQuit = !SUR_MAC;
 const miseAJour = {
     etat: () => ({ ...etatMaj }),
     installer: () => {
@@ -25,7 +30,7 @@ const miseAJour = {
         return true;
     },
 };
-autoUpdater.on('update-available', (info) => { etatMaj.statut = 'telechargement'; etatMaj.version = info.version; });
+autoUpdater.on('update-available', (info) => { etatMaj.statut = SUR_MAC ? 'manuelle' : 'telechargement'; etatMaj.version = info.version; });
 autoUpdater.on('download-progress', (p) => { etatMaj.pourcent = Math.round(p.percent); });
 autoUpdater.on('update-downloaded', (info) => { etatMaj.statut = 'prete'; etatMaj.version = info.version; });
 autoUpdater.on('error', (e) => { console.log('Mise à jour :', e.message); if (etatMaj.statut === 'telechargement') etatMaj.statut = 'aucune'; });

@@ -25,7 +25,7 @@
 // GET    /api/caissons                     annuaire des caissons hyperbares (SSF 079, lot 6)
 // POST   /api/caissons                     { id?, champs, par } → ajoute ou modifie un caisson
 // POST   /api/caissons/:id/verifier        { par } ; POST /api/caissons/:id/supprimer { par }
-// GET    /api/mise-a-jour                  { statut: aucune | telechargement | prete, version, pourcent } ; POST /api/mise-a-jour/installer
+// GET    /api/mise-a-jour                  { statut: aucune | telechargement | prete | manuelle (Mac), version, pourcent } ; POST /api/mise-a-jour/installer
 // GET    /api/materiel-type                liste type du matériel commun (SSF 088)
 // POST   /api/materiel-type                { articles }
 // GET    /api/listes                       choix ajoutés aux listes déroulantes du matériel

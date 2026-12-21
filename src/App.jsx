@@ -10,6 +10,12 @@ const BandeauMiseAJour = () => {
     }, []);
     if (!maj || maj.statut === 'aucune') return null;
     if (maj.statut === 'telechargement') return <div className="bandeau-maj non-imprime">⬇ Téléchargement de la version {maj.version} ({maj.pourcent} %)…</div>;
+    // Mac : pas d'installation automatique, on passe par le programme d'installation
+    if (maj.statut === 'manuelle') return (
+        <div className="bandeau-maj pret non-imprime">
+            ⬆ Version {maj.version} disponible : quittez le programme puis relancez « Installer SSF Plongée ». <a href="https://github.com/piga25-blip/ssf-plongee/releases/latest" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Page de téléchargement</a>
+        </div>
+    );
     const installer = async () => {
         if (!(await confirmer(`Installer la version ${maj.version} maintenant ?\nLe programme se ferme puis redémarre (environ une minute). Vos données sont gardées.`, { bouton: 'Installer' }))) return;
         setInstallation(true);

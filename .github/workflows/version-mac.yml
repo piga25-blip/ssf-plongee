@@ -1,0 +1,89 @@
+name: Version Mac
+
+# À la publication d'une version : fabrique, essaie, puis joint les fichiers Mac à cette version.
+# Lancé à la main sans numéro : fabrique et essaie seulement (fichiers dans la page du lancement).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version à compléter (ex : v1.1.0). Vide : essai, rien n'est publié."
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      - name: Essais (sans ceux de la liaison, qui demandent l'Application SSF)
+        run: |
+          node outils/construire.js
+          for e in actions gaz charges equipes materiel stockage serveur ecran; do node "tests/verif-$e.js"; done
+
+      - name: Captures des essais, en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: tests/sortie
+
+      - name: Fabriquer la version Mac
+        run: npx electron-builder build --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Fabriquer le programme d'installation
+        run: |
+          app="dist/Installer SSF Plongée.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp installateur-mac/Info.plist "$app/Contents/"
+          cp installateur-mac/choisir-fichier.js "$app/Contents/Resources/"
+          cp installateur-mac/installer.sh "$app/Contents/MacOS/installer"
+          chmod +x "$app/Contents/MacOS/installer"
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          ditto -c -k --keepParent "$app" dist/SSF-Plongee-Installation-Mac.zip
+
+      - name: Installer puis ouvrir le programme fabriqué
+        run: |
+          SSF_PLONGEE_DMG="$(ls dist/SSF-Plongee-*-arm64.dmg)" "dist/Installer SSF Plongée.app/Contents/MacOS/installer"
+          codesign --verify --deep --strict "/Applications/SSF Plongée.app"
+          export SSF_PLONGEE_DONNEES="$RUNNER_TEMP/donnees"
+          "/Applications/SSF Plongée.app/Contents/MacOS/SSF Plongée" > programme.log 2>&1 &
+          pid=$!
+          sleep 20
+          cat programme.log
+          kill -0 "$pid"
+          lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN
+          kill "$pid"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SSF-Plongee-Mac
+          path: |
+            dist/*.dmg
+            dist/SSF-Plongee-Installation-Mac.zip
+          retention-days: 14
+
+      - name: Joindre à la version publiée
+        if: env.TAG != ''
+        run: gh release upload "$TAG" dist/SSF-Plongee-*.dmg dist/SSF-Plongee-*.zip dist/SSF-Plongee-*.blockmap dist/latest-mac.yml --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

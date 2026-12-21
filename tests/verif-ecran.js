@@ -554,6 +554,15 @@ const SORTIE = path.join(__dirname, 'sortie');
             assert.ok(fs.readdirSync(donnees).some(f => f.startsWith('fichier-plongeurs-vide-le-')), 'copie du fichier gardée');
         });
 
+        await ok('sur Mac : nouvelle version annoncée, sans bouton d\'installation', async () => {
+            await page.route('**/api/mise-a-jour', r => r.fulfill({ json: { statut: 'manuelle', version: '9.9.9', pourcent: 0 } }));
+            await page.reload();
+            await page.getByText('Version 9.9.9 disponible', { exact: false }).waitFor();
+            await page.getByRole('link', { name: 'Page de téléchargement' }).waitFor();
+            assert.strictEqual(await page.getByRole('button', { name: 'Installer et redémarrer' }).count(), 0);
+            await page.unroute('**/api/mise-a-jour');
+        });
+
         assert.deepStrictEqual(erreurs, [], 'erreurs dans la page');
     } catch (e) {
         await photo('echec').catch(() => {});

@@ -34,16 +34,30 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: SSF Plongée
 
-# Mac : même fonctionnement que l'application SSF (non signé), à régler au lot 7
+# Mac : fabriqué par GitHub Actions (.github/workflows/version-mac.yml), impossible depuis Windows.
+# Pas de compte Apple Developer : ni signé par Apple, ni notarié. outils/signer-mac.js pose une
+# signature locale, sans laquelle une puce Apple annonce un programme « endommagé ».
+# Le nom porte la puce : sinon les versions Apple (arm64) et Intel (x64) s'écraseraient.
 mac:
   category: public.app-category.utilities
+  icon: assets/SSF-mac.png
+  artifactName: "SSF-Plongee-${version}-${arch}.${ext}"
   target:
     - target: dmg
       arch:
         - x64
         - arm64
+    - target: zip
+      arch:
+        - x64
+        - arm64
+  identity: null
   hardenedRuntime: false
   gatekeeperAssess: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: "SSF Plongée se relie à l'Application SSF du PC par le réseau local du secours."
+
+afterPack: outils/signer-mac.js
 
 # Publication et mise à jour automatique (dépôt public, accord de l'utilisateur du 18/12/2026) :
 # electron-builder écrit app-update.yml dans le paquet ; les versions sont publiées avec gh release create

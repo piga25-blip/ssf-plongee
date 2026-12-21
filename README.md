@@ -43,8 +43,17 @@ Aucun calcul de décompression.
 ## Publier une version
 
 1. Numéro dans `package.json` (1.0.1 correctif, 1.1.0 nouveautés), `npm test`, commit et push.
-2. PowerShell : `$env:NODE_TLS_REJECT_UNAUTHORIZED="0"; npm run build`.
-3. `gh release create v<version> dist/SSF-Plongee-Setup-<version>.exe dist/SSF-Plongee-Setup-<version>.exe.blockmap dist/latest.yml --repo piga25-blip/ssf-plongee` (dépôt public, sans licence). Les postes installés se mettent à jour au démarrage suivant (bandeau « Installer et redémarrer »).
+2. Essai de la version Mac, sans rien publier : `gh workflow run version-mac.yml --repo piga25-blip/ssf-plongee` (après le push).
+3. PowerShell : `$env:NODE_TLS_REJECT_UNAUTHORIZED="0"; npm run build`.
+4. `gh release create v<version> dist/SSF-Plongee-Setup-<version>.exe dist/SSF-Plongee-Setup-<version>.exe.blockmap dist/latest.yml --repo piga25-blip/ssf-plongee` (dépôt public, sans licence). Les postes installés se mettent à jour au démarrage suivant (bandeau « Installer et redémarrer »).
+5. La version Mac se fabrique et se joint toute seule à la version publiée (GitHub Actions, `version-mac.yml`, environ 10 minutes) : vérifier que `latest-mac.yml` et `SSF-Plongee-Installation-Mac.zip` y sont.
+
+## Version Mac
+
+- Même principe que l'Application SSF : `.dmg` puce Apple (`arm64`) et Intel (`x64`), non signés par Apple, et un petit programme d'installation (`installateur-mac/`) qui choisit le bon et lève le blocage de macOS.
+- `outils/signer-mac.js` pose une signature locale : sans elle, une puce Apple annonce un programme « endommagé ».
+- Mise à jour : un programme non signé par Apple ne peut pas se remplacer lui-même. Le bandeau annonce la nouvelle version (statut `manuelle`) ; l'utilisateur relance « Installer SSF Plongée ».
+- GitHub Actions passe les essais sur un vrai Mac (puce Apple), installe le programme et l'ouvre avant de joindre les fichiers. Ne sont pas essayés là : la version Intel, la liaison avec le PC et les fenêtres de macOS au premier lancement.
 
 ## Liaison avec le PC (lot 5)
 
