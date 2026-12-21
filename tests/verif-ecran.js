@@ -160,7 +160,7 @@ const SORTIE = path.join(__dirname, 'sortie');
             // après une question, la saisie au clavier doit marcher (défaut signalé le 18/12/2026)
             await page.locator('table.blocs tr', { hasText: 'L2' }).getByRole('button', { name: 'Air' }).click();
             await fenetre().getByLabel('Pression après gonflage (b)').click();
-            await page.keyboard.press('Control+A');
+            await page.keyboard.press('ControlOrMeta+A');
             await page.keyboard.type('220');
             assert.strictEqual(await fenetre().getByLabel('Pression après gonflage (b)').inputValue(), '220');
             await fenetre().getByRole('button', { name: 'Enregistrer : bloc prêt' }).click();
